@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --color-navy: #0f172a;
+  --color-panel: #f8fafc;
+  --color-action: #0284c7;
+  --color-ok: #10b981;
+  --color-warn: #f59e0b;
+  --color-alert: #ef4444;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* Floating overlay above the map (Leaflet panes use z-index up to 1000). */
+@utility glass {
+  background-color: rgb(248 250 252 / 0.82);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgb(148 163 184 / 0.35);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.12);
+}
+
+/* Blank background that stays visible when tiles cannot load (offline). */
+.leaflet-container {
+  background: #e2e8f0;
+  font-family: var(--font-sans);
+}
+.basemap-dark.leaflet-container {
+  background: #1e293b;
+}

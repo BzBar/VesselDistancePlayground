@@ -1,0 +1,110 @@
+import { Ship } from "lucide-react";
+import { useEffect, useState } from "react";
+import { MapContainer, ScaleControl, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
+
+import { useToast } from "../components/Toasts";
+import { BASEMAPS, type Basemap } from "../lib/basemaps";
+
+const GULF_OF_THAILAND: [number, number] = [9.0, 101.0];
+const STORAGE_KEY = "vdp.basemap";
+
+function savedBasemap(): Basemap["id"] {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return BASEMAPS.find((b) => b.id === saved)?.id ?? "light";
+  } catch {
+    return "light";
+  }
+}
+
+/** Redraw when the container changes size (panel collapse, window resize). */
+function ResizeWatcher() {
+  const map = useMap();
+  useEffect(() => {
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
+
+function CursorReadout() {
+  const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
+  useMapEvents({
+    mousemove: (event) => setPosition(event.latlng.wrap()),
+    mouseout: () => setPosition(null),
+  });
+  return (
+    <div className="glass absolute bottom-8 left-3 z-[1000] px-3 py-1 font-mono text-xs tabular-nums">
+      {position ? `${position.lat.toFixed(6)}, ${position.lng.toFixed(6)}` : "Lat, Lon (WGS 84)"}
+    </div>
+  );
+}
+
+export default function MapView() {
+  const [basemapId, setBasemapId] = useState(savedBasemap);
+  const toast = useToast();
+  const basemap = BASEMAPS.find((b) => b.id === basemapId)!;
+
+  function choose(id: Basemap["id"]) {
+    setBasemapId(id);
+    try {
+      localStorage.setItem(STORAGE_KEY, id);
+    } catch {
+      /* the choice is only a convenience */
+    }
+  }
+
+  return (
+    <div className="relative min-w-0 flex-1">
+      <MapContainer
+        center={GULF_OF_THAILAND}
+        zoom={6}
+        zoomControl={false}
+        preferCanvas
+        className={`h-full w-full ${basemapId === "dark" ? "basemap-dark" : ""}`}
+      >
+        {basemap.layers.map((layer) => (
+          <TileLayer
+            key={layer.url}
+            url={layer.url}
+            attribution={layer.attribution}
+            maxNativeZoom={layer.maxNativeZoom}
+            maxZoom={19}
+            eventHandlers={{
+              tileerror: () => toast("warning", "Basemap tiles are unavailable. Check the internet connection."),
+            }}
+          />
+        ))}
+        <ZoomControl position="bottomright" />
+        <ScaleControl position="bottomleft" imperial={false} />
+        <ResizeWatcher />
+        <CursorReadout />
+      </MapContainer>
+
+      <div role="radiogroup" aria-label="Basemap" className="glass absolute top-3 right-3 z-[1000] flex gap-1 p-1">
+        {BASEMAPS.map((b) => (
+          <button
+            key={b.id}
+            role="radio"
+            aria-checked={basemapId === b.id}
+            onClick={() => choose(b.id)}
+            className={`rounded-lg px-3 py-1 text-xs font-medium ${basemapId === b.id ? "bg-navy text-white" : "text-slate-600"}`}
+          >
+            {b.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="pointer-events-none absolute inset-0 z-[900] grid place-items-center p-4">
+        <div className="glass max-w-sm p-5 text-center">
+          <Ship className="mx-auto mb-2 text-action" size={28} aria-hidden />
+          <h2 className="mb-1 font-semibold">No telemetry yet</h2>
+          <p className="text-sm text-slate-600">
+            Import one vessel-month file with VesselName, Time, Latitude, Longitude, Speed and Heading to see its route here.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
