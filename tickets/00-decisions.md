@@ -40,7 +40,8 @@
 ### Playback และ ingestion
 - Playback เลือกดูทีละวัน timeline 00:00-23:59 (UTC+7) มีปุ่มวันก่อน/ถัดไป (แทน timeline รวมทั้งช่วงใน spec)
 - Time slide panel มี **interval** (ค่าเริ่มต้น 1 ชม. ปรับเพิ่มลดได้) จุดบน slider คือเวลาปัจจุบัน `t`
-- แผนที่วาดเส้นช่วง `[t - interval, t]` กับไอคอนเรือที่ `t` ส่วนเส้นที่เหลือของวันนั้นจางมาก (แทน progressive trail ใน spec)
+- แผนที่วาด**ทุกจุด**ที่รายงานในช่วง `[t - interval, t]` (ไม่เว้น ไม่ย่อ) กับไอคอนเรือที่ `t` ส่วนเส้นทั้งวันจางมาก (แทน progressive trail ใน spec)
+- ทุกจุดมีตัวอักษร `hh:mm 3.5 knt` ไม่มีกล่องพื้นหลัง สีตัดกับ basemap และมีปุ่มเล่นถอยหลังแบบต่อเนื่อง
 - ปุ่ม speed แยกจาก interval: 1x = ข้อมูล 10 นาทีต่อวินาที, มี 1x/5x/10x/60x (ยืนยัน 2026-11-29 แทน 1x = 1 ชม./วินาที)
 - `Time` รับ `YYYY-MM-DD HH:mm[:ss]` และ `DD/MM/YYYY HH:mm[:ss]` ปี ค.ศ.
 - Delimiter: comma, tab, semicolon และ encoding: UTF-8 หรือ cp874

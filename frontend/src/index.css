@@ -32,6 +32,6 @@ body,
   background: #e2e8f0;
   font-family: var(--font-sans);
 }
-.basemap-dark.leaflet-container {
+.basemap-dark .leaflet-container {
   background: #1e293b;
 }

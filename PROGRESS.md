@@ -2,7 +2,23 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** build และทดสอบบน Windows ตาม checklist ใน `README.md`
+**Next:** build และทดสอบบน Windows (ดู "งานรอบหน้า")
+
+## สถานะล่าสุด (checkpoint 2026-11-29)
+- ticket 01-13 เสร็จ, ticket 14 โค้ดเสร็จแต่ยังรอทดสอบบน Windows, ปรับ Playback ตามคำขอหลัง ticket 13 แล้ว (เจ้าของโปรเจกต์ลองแล้วและยอมรับ)
+- ผล test รอบสุดท้าย (macOS): `python3 run.py test` ผ่าน **pytest 126, vitest 35**; `npm run build` ผ่าน (JS 1.23 MB)
+  - pytest มี warning 2 รายการ: Starlette แจ้งเลิกใช้ `httpx` ใน TestClient และ test ที่ตั้งใจให้ port ชน
+- ไบนารี macOS จาก `build.py` สร้างก่อนการปรับ Playback ล่าสุด ต้อง build ใหม่ถ้าจะใช้
+- รันบนเครื่อง: `python3 run.py` (http://127.0.0.1:8765), รหัส Admin `changeme`
+
+## งานรอบหน้า
+1. บน Windows: `python build.py` แล้วไล่ "Windows test checklist" ใน `README.md` ผ่านแล้วจึงติ๊ก ticket 14
+2. ลองไฟล์ telemetry และ shapefile จริง แก้ parser ถ้ารูปแบบต่างจากที่ตั้งไว้
+3. push ขึ้น GitHub เมื่อเจ้าของโปรเจกต์สั่ง (merge "Initial commit" ของ `origin/main` ก่อน ดู Caveats)
+4. ให้เจ้าของโปรเจกต์ยืนยันค่าในหัวข้อ "ค่าเสนอ (แก้ได้)" ของ `tickets/00-decisions.md`
+5. ถ้า Playback กระตุกกับข้อมูลจริง: ปรับการวาดใน `TrackPoints.tsx` เช่น วาดใหม่เฉพาะเมื่อชุดจุดเปลี่ยน หรือ cache ตัวอักษร
+6. ยังไม่ได้ตรวจ: เปิด CSV ใน Excel จริง, ลากวางไฟล์ด้วยเมาส์จริง, กราฟเมื่อมีหลาย route
+7. ก่อนแจกจ่าย: ตรวจเงื่อนไขการใช้ tile ของ Esri และ OpenSeaMap
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -81,6 +97,15 @@
   - ไฟล์: `build.py`, `backend/app/desktop.py`, `selftest.py`, `__main__.py`, `desktop_entry.py`, `requirements-build.txt`
   - ตรวจแล้ว (macOS): pytest 126, vitest 33; `python3 build.py` ได้ไบนารี 30 MB ผ่าน self-test; ไบนารีทำ flow เต็มได้ตรงเฉลยเมื่อบล็อก tile
   - ยังไม่ได้ตรวจ: `.exe`, หน้าต่าง pywebview จริง, ดาวน์โหลดไฟล์ในหน้าต่าง, message box ตอน fallback
+
+## ปรับเพิ่มหลัง ticket 13
+- [x] 2026-11-29 Playback: เส้นเข้มเดิมเปลี่ยนเป็นจุด แสดงทุกจุดใน interval พร้อมตัวอักษร `hh:mm 3.5 knt` ไม่มีกล่อง, เอากล่องป้ายบนเรือออก, ปุ่มเล่นถอยหลังแบบต่อเนื่อง
+  - ไฟล์ใหม่: `frontend/src/components/TrackPoints.tsx` (วาดบน canvas)
+  - ไฟล์ที่แก้: `PlaybackLayer.tsx`, `PlaybackDock.tsx`, `views/MapView.tsx`, `lib/clock.ts`, `lib/playback.ts`, `lib/playback.test.ts`, `App.test.tsx`, `index.css`, `tickets/00-decisions.md`, `12-*.md`, `13-*.md`, `README.md`
+  - แก้บั๊กระหว่างทาง: พื้นหลังแผนที่ตอน offline ไม่เปลี่ยนตาม basemap
+  - ตรวจแล้ว: pytest 126, vitest 35; Chrome headless กับ mockup บน basemap Light และ Dark
+  - ความลื่นขณะเล่น (21 ลำ, 1 จุด/นาที, headless): interval 1 ชม. ~60 fps, 6 ชม. ~20 fps, 24 ชม. ~9 fps (ตัวเลข ticket 13 เรื่องเฟรมใช้กับแบบเส้นเดิม)
+  - ข้อมูลถี่ ตัวอักษรจะทับกัน (ตั้งใจแสดงครบ) ให้ซูมเข้าหรือลด interval
 
 ## Caveats
 - `run.py` ยังไม่เคยรันบน Windows

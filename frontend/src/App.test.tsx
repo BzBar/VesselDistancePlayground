@@ -363,6 +363,15 @@ describe("app shell", () => {
     fireEvent.click(dock.getByRole("button", { name: "Play" }));
     await vi.waitFor(() => expect(time()! > "13:01:30").toBe(true));
     fireEvent.click(dock.getByRole("button", { name: "Pause" }));
+    const paused = time()!;
+    fireEvent.click(dock.getByRole("button", { name: "Play backward" }));
+    await vi.waitFor(() => expect(time()! < paused).toBe(true));
+    fireEvent.click(dock.getByRole("button", { name: "Pause" }));
+    // At midnight, playing backward starts over from the end of the day.
+    fireEvent.change(dock.getByRole("slider"), { target: { value: "0" } });
+    fireEvent.click(dock.getByRole("button", { name: "Play backward" }));
+    await vi.waitFor(() => expect(time()! > "23:00:00").toBe(true));
+    fireEvent.click(dock.getByRole("button", { name: "Pause" }));
 
     // Hiding every vessel leaves nothing to play.
     fireEvent.click(screen.getByRole("checkbox", { name: "MV A" }));

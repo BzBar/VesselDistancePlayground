@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
 import { useClock, type Clock } from "../lib/clock";
-import { DAY_SECONDS, dayStart, pathBetween, positionAt, type Position, type VesselDay } from "../lib/playback";
+import { DAY_SECONDS, dayStart, pathBetween, positionAt, samplesBetween, type Position, type VesselDay } from "../lib/playback";
+import TrackPoints from "./TrackPoints";
 
 /** A ship seen from above, bow pointing north. */
 const shipIcon = (color: string) =>
@@ -33,9 +34,10 @@ interface Props {
   clock: Clock;
   vessels: VesselDay[];
   colors: Map<string, string>;
+  darkMap: boolean;
 }
 
-export default function PlaybackLayer({ clock, vessels, colors }: Props) {
+export default function PlaybackLayer({ clock, vessels, colors, darkMap }: Props) {
   const { t, day, interval, follow } = useClock(clock, (s) => s);
   const map = useMap();
   const start = dayStart(day);
@@ -54,16 +56,27 @@ export default function PlaybackLayer({ clock, vessels, colors }: Props) {
     if (locked) map.panTo([locked.lat, locked.lon], { animate: false });
   }, [map, locked?.lat, locked?.lon]);
 
-  return vessels.map((vessel, i) => {
+  // Every position reported inside the interval, never reaching back into the previous day.
+  const tracks = vessels.map((v) => ({
+    color: colors.get(v.vessel) ?? "#0284c7",
+    points: samplesBetween(v.points, Math.max(start, t - interval), t),
+  }));
+
+  const ships = vessels.map((vessel, i) => {
     const color = colors.get(vessel.vessel) ?? "#0284c7";
     const position = positionAt(vessel, t);
     return (
       <span key={vessel.vessel}>
         <Polyline positions={days[i]} pathOptions={{ color, weight: 2, opacity: 0.18 }} interactive={false} />
-        {/* The window never reaches back into the previous day. */}
-        <Polyline positions={pathBetween(vessel, Math.max(start, t - interval), t)} pathOptions={{ color, weight: 4 }} interactive={false} />
         {position && <Ship name={vessel.vessel} color={color} position={position} />}
       </span>
     );
   });
+
+  return (
+    <>
+      <TrackPoints tracks={tracks} darkMap={darkMap} />
+      {ships}
+    </>
+  );
 }

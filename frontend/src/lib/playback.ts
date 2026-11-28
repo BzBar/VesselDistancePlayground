@@ -80,6 +80,16 @@ export function positionAt({ points, first_ts, last_ts }: VesselDay, t: number):
   return { lat: between(1), lon: between(2), speed: a[3], heading, course, held, zone: a[5] ?? null };
 }
 
+const CLOCK = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
+
+/** The map label of one position: "hh:mm 3.5 knt" in UTC+7. */
+export const pointLabel = (ts: number, speed: number | null) =>
+  `${CLOCK.format(ts * 1000)} ${speed === null ? "N/A" : `${speed.toFixed(1)} knt`}`;
+
+/** Every reported position from one time to another, ends included. */
+export const samplesBetween = (points: Sample[], from: number, to: number) =>
+  points.slice(lastAtOrBefore(points, from - 1) + 1, lastAtOrBefore(points, to) + 1);
+
 /** The path travelled between two times, with interpolated ends. */
 export function pathBetween(vessel: VesselDay, from: number, to: number): [number, number][] {
   const { points } = vessel;
