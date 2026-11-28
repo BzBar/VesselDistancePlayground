@@ -229,3 +229,27 @@ def list_locations(path: Path) -> list[dict]:
         connection.row_factory = sqlite3.Row
         rows = connection.execute("SELECT * FROM locations ORDER BY name_cal").fetchall()
     return [{**dict(row), "geometry": json.loads(row["geometry"])} for row in rows]
+
+
+class NameCalTaken(Exception):
+    def __init__(self, name_cal: str) -> None:
+        super().__init__(f"Name_Cal {name_cal!r} already exists.")
+
+
+def save_location(path: Path, location: Location, location_id: int | None = None) -> int | None:
+    """Insert, or update location_id. Returns the id, or None if it does not exist."""
+    values = _location_values(location)
+    try:
+        with connect(path) as connection:
+            if location_id is None:
+                return connection.execute(
+                    "INSERT INTO locations (name, loc_type, name_cal, geometry, lat, lon) VALUES (?, ?, ?, ?, ?, ?)",
+                    values,
+                ).lastrowid
+            changed = connection.execute(
+                "UPDATE locations SET name = ?, loc_type = ?, name_cal = ?, geometry = ?, lat = ?, lon = ? WHERE id = ?",
+                (*values, location_id),
+            ).rowcount
+            return location_id if changed else None
+    except sqlite3.IntegrityError as error:
+        raise NameCalTaken(location.name_cal) from error

@@ -1,16 +1,20 @@
-import { Upload } from "lucide-react";
+import { Circle, Pencil, Pentagon, Square, Upload } from "lucide-react";
 import { useState } from "react";
 
-import type { Location, ShapefileReport } from "../lib/api";
+import type { useLocations } from "../lib/useLocations";
+import LocationForm from "./LocationForm";
 import SidePanel, { type PanelProps } from "./SidePanel";
 
-interface Props extends PanelProps {
-  locations: Location[];
-  report: ShapefileReport | null;
-  onFiles: (files: File[]) => Promise<void>;
-}
+const SHAPES = [
+  ["Rectangle", Square],
+  ["Circle", Circle],
+  ["Polygon", Pentagon],
+] as const;
 
-export default function AdminPanel({ open, onToggle, locations, report, onFiles }: Props) {
+type Props = PanelProps & { spatial: ReturnType<typeof useLocations> };
+
+export default function AdminPanel({ open, onToggle, spatial }: Props) {
+  const { locations, overlaps, report, drawing, draft, importFiles: onFiles } = spatial;
   const [busy, setBusy] = useState(false);
 
   async function take(list: FileList | null) {
@@ -57,9 +61,55 @@ export default function AdminPanel({ open, onToggle, locations, report, onFiles 
           </ul>
         )}
       </section>
-      <p className="text-xs text-slate-500">
-        <span className="font-mono tabular-nums">{locations.length}</span> location(s) stored.
-      </p>
+      <section className="rounded-xl border border-slate-200 bg-white p-3">
+        <h2 className="mb-2 text-sm font-semibold">Draw on map</h2>
+        <div className="grid grid-cols-3 gap-2">
+          {SHAPES.map(([shape, Icon]) => (
+            <button
+              key={shape}
+              aria-pressed={drawing === shape}
+              onClick={() => spatial.startDrawing(drawing === shape ? null : shape)}
+              className={`flex flex-col items-center gap-1 rounded-lg border py-2 text-xs ${drawing === shape ? "border-action bg-action text-white" : "border-slate-300"}`}
+            >
+              <Icon size={16} aria-hidden /> {shape}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {draft && (
+        <LocationForm key={draft.key} draft={draft} onChange={spatial.setDraft} onSave={spatial.save} onCancel={spatial.stopEditing} />
+      )}
+
+      {overlaps.length > 0 && (
+        <section role="alert" className="rounded-xl border border-alert bg-red-50 p-3 text-xs text-red-800">
+          <h2 className="mb-1 text-sm font-semibold">Overlapping locations</h2>
+          <p className="mb-1">Edit their shapes. Calculation stays disabled until none overlap.</p>
+          <ul>
+            {overlaps.map(({ ids, names }) => (
+              <li key={ids.join("-")} className="font-mono">{names[0]} ↔ {names[1]}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="rounded-xl border border-slate-200 bg-white p-3">
+        <h2 className="mb-2 text-sm font-semibold">
+          Locations (<span className="tabular-nums">{locations.length}</span>)
+        </h2>
+        <ul aria-label="Locations" className="max-h-60 space-y-1 overflow-y-auto text-xs">
+          {locations.map((location) => (
+            <li key={location.id} className="flex items-center justify-between gap-2 rounded-md bg-slate-100 px-2 py-1">
+              <span className="truncate">
+                {location.name_cal} <span className="text-slate-500">{location.loc_type}</span>
+              </span>
+              <button aria-label={`Edit ${location.name_cal}`} onClick={() => spatial.edit(location)}>
+                <Pencil size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
     </SidePanel>
   );
 }

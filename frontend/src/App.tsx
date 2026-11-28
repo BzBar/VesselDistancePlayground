@@ -77,7 +77,10 @@ export default function App() {
               key={name}
               role="tab"
               aria-selected={tab === name}
-              onClick={() => setTab(name)}
+              onClick={() => {
+                if (name !== "Admin") spatial.stopEditing(); // unsaved shapes are discarded
+                setTab(name);
+              }}
               className={`rounded-md px-4 py-1 text-sm font-medium ${
                 tab === name ? "bg-action text-white" : "text-slate-300 hover:text-white"
               }`}
@@ -96,7 +99,7 @@ export default function App() {
         {/* The map stays mounted so its position survives tab changes. */}
         <div className={`absolute inset-0 flex ${tab === "Summary" ? "invisible" : ""}`}>
           {admin ? (
-            <AdminPanel {...panel} locations={spatial.locations} report={spatial.report} onFiles={spatial.importFiles} />
+            <AdminPanel {...panel} spatial={spatial} />
           ) : (
             <LeftPanel
               {...panel}
@@ -111,6 +114,11 @@ export default function App() {
           <MapView
             locations={spatial.locations}
             focus={spatial.focus}
+            overlaps={spatial.overlaps}
+            drawing={spatial.drawing}
+            draft={spatial.draft}
+            onDrawn={spatial.drawn}
+            onReshaped={spatial.reshaped}
             onboarding={tab === "Map"}
             routes={telemetry.routes}
             visible={visibleIds(telemetry.datasets, filters)}

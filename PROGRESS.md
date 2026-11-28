@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/06-draw-edit-polygons-and-overlap.md`
+**Next:** `tickets/07-coordinate-sheet.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -31,7 +31,11 @@
   - ตรวจแล้ว: pytest 79, vitest 15; Chrome ปลดล็อก, import mockup 4 polygon, อยู่หลัง reload, hover เห็นชื่อและประเภท
   - ตัดสินระหว่างทำ: อัปโหลดทีละ shapefile; `Name_Cal` ซ้ำไม่สนตัวพิมพ์; polygon ที่ตัดกับตัวเองถูกปฏิเสธตั้งแต่ import; แท็บ Admin ใช้แผนที่เดียวกับแท็บ Map
   - ปลดล็อกค้างจนปิด server; endpoint ที่แก้ polygon ต้องปลดล็อกก่อน
-- [ ] 06 วาด/แก้ polygon และตรวจการซ้อน
+- [x] 06 วาด/แก้ polygon และตรวจการซ้อน
+  - ไฟล์: `backend/app/overlaps.py`, `POST/PUT /api/locations`, `/api/overlaps`; `ShapeEditor.tsx`, `LocationForm.tsx`, `lib/geometry.ts`; เพิ่ม `@geoman-io/leaflet-geoman-free`
+  - ตรวจแล้ว: pytest 85, vitest 17; Chrome วาด Rectangle/Circle (64 จุด)/Polygon, เห็นส่วนซ้อนสีแดง, ลาก vertex แล้วบันทึก; ticket 05 hover ตรวจซ้ำผ่าน
+  - การเพิ่ม/ลบ vertex เป็นความสามารถของ Geoman ยังไม่ได้ทดสอบอัตโนมัติ
+  - สถานะ "มีการซ้อน" คำนวณสดจาก `find_overlaps` ไม่ได้เก็บลงฐานข้อมูล; เปลี่ยนแท็บแล้วรูปที่ยังไม่บันทึกถูกทิ้ง
 - [ ] 07 Coordinate Sheet และ export
 - [ ] 08 Spatial tagging และลำดับ visit
 
