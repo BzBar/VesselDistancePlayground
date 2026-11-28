@@ -1,0 +1,74 @@
+# ข้อตัดสินจาก Grill Check
+
+อ่านไฟล์นี้ก่อนเริ่มทุก ticket
+
+**ลำดับความสำคัญเมื่อขัดกัน:** ไฟล์นี้ > `claude.md` > `spec.md`
+`spec.md` ขาดตอนที่หัวข้อ Mode 2 กฎ Mode 2/3 จึงอ้างจาก `claude.md` ข้อ 6
+
+## ตัดสินแล้ว
+
+### Stack และ runtime
+- Frontend: React + TypeScript + Vite + Tailwind + Lucide + Leaflet (`react-leaflet`) + ECharts หรือ Recharts
+- Backend: Python + FastAPI + Uvicorn, spatial ใช้ `pyshp`, `shapely`, `pyproj` ห้ามใช้ GDAL/GeoPandas
+- หน้าจอแอปเป็นภาษาอังกฤษ
+- ต้องลื่นที่ประมาณ 2 ล้านจุด
+- ระบบทำงาน offline ได้ (ฝังไลบรารีและฟอนต์) ส่วน basemap โหลดออนไลน์
+- มี `build.py` แต่ไม่ใช้ GitHub Actions เจ้าของโปรเจกต์ build และทดสอบ `.exe` บน Windows เอง
+- Passphrase ของ Admin มีค่าเริ่มต้นในไฟล์ config
+
+### การคำนวณ
+- **Actual distance** = ผลรวม geodesic แบบจุดต่อจุดจาก telemetry
+- **Segmental distance** = ผลรวม geodesic ระหว่าง centroid ของ location ตามลำดับ visit (A->B->C->D)
+- **Deviation** = actual - segmental (Nm) และ % = deviation / segmental x 100
+- segmental = 0 ให้ % เป็น `N/A` และไม่นำไปเฉลี่ย
+- ออกจาก location ไปอยู่นอก polygon แล้วกลับเข้าที่เดิม นับเป็น visit ใหม่ ดังนั้น `Port1 -> None -> Port1` เป็น route จริง (segmental 0, actual คำนวณตามปกติ)
+- ไม่กรอง jitter และไม่มี dwell time ขั้นต่ำ
+- ทุกโหมดเริ่มและจบ route ที่จุด telemetry ซึ่งใกล้ centroid ที่สุดของ visit หัวและท้าย
+- Port-Port และ LQ-LQ ต่อข้อมูลเรือลำเดียวกันข้ามเดือน trip นับเป็นของเดือนที่ออกเดินทาง ส่วน Month mode แยกตามเดือน
+- Spike = reported `Speed` > 50 kn **หรือ** implied speed > 50 kn ตัดออกเป็นค่าเริ่มต้นและปิดได้ด้วย toggle เดียว
+- จุดบนขอบ polygon นับว่าอยู่ใน (ตีความจาก "point-in-polygon intersection" ใน spec)
+- ช่องว่าง > 2 ชม. นับระยะเป็นเส้นตรง และติดธงที่ route
+- Filter กรองแค่การแสดงผล ปุ่ม Calculate คำนวณข้อมูลทั้งหมด
+
+### Spatial
+- Shapefile ใช้คอลัมน์ `Name`, `LocType`, `Name_Cal` ส่วน `LocationName`, `LocationType`, `Name for calculating` เป็นหัวตาราง Coordinate Sheet
+- `Name_Cal` ห้ามซ้ำ
+- พิกัดอ้างอิงใช้ centroid ของ polygon เสมอ แก้ Lat/Lon ตรง ๆ ไม่ได้
+- Polygon ห้ามซ้อนทับ ถ้าซ้อนให้รับเข้า ไฮไลต์สีแดง และปิดปุ่ม Calculate จนกว่าจะแก้
+- ต้องมีเครื่องมือวาด กรอก attribute และแก้รูปทรง polygon ในแอป
+
+### Playback และ ingestion
+- Playback เลือกดูทีละวัน timeline 00:00-23:59 (UTC+7) มีปุ่มวันก่อน/ถัดไป (แทน timeline รวมทั้งช่วงใน spec)
+- 1x = 1 ชม. ของข้อมูลต่อวินาที, 5x/10x/60x คูณตามสัดส่วน
+- `Time` รับ `YYYY-MM-DD HH:mm[:ss]` และ `DD/MM/YYYY HH:mm[:ss]` ปี ค.ศ.
+- Delimiter: comma, tab, semicolon และ encoding: UTF-8 หรือ cp874
+- ค่าเวลาที่มี offset แปลงเป็น UTC+7
+
+## ค่าเสนอ (แก้ได้)
+
+ยังไม่ได้ยืนยันรายข้อ ใช้ตามนี้จนกว่าจะมีการเปลี่ยน
+
+1. ระยะใช้ WGS84 geodesic (`pyproj.Geod`), เก็บข้อมูลด้วย SQLite ในโฟลเดอร์ user data (`%APPDATA%` บน Windows)
+2. Timestamp ซ้ำเก็บแถวแรก และรายงานจำนวนแถวที่พิกัดขัดกัน
+3. ไฟล์ที่มีหลายเรือหรือหลายเดือนให้ปฏิเสธพร้อมบอกเหตุผล
+4. Spike เทียบกับจุดล่าสุดที่ยอมรับ และกันกรณีจุดแรกของไฟล์เป็นจุดเสีย
+5. ต่อข้ามเดือนเฉพาะเดือนที่ติดกัน
+6. ไม่เจอ polygon หรือมี Port/LQ ไม่พอ ไม่สร้าง route และแจ้งเตือน, Month mode ที่มี visit เดียวให้ติดธง
+7. เรือผ่าน polygon โดยไม่มีจุดตกข้างใน ไม่นับเป็น visit
+8. แก้ polygon, toggle spike หรือ import ใหม่ ผลคำนวณเดิมเป็นสถานะ stale
+9. Heading 360 = 0, ค่าว่างหรือ 511 แสดง `N/A` และหมุน marker ตามทิศระหว่างจุด
+10. Playback interpolate ระหว่างจุด, ช่วง gap > 2 ชม. ค้างตำแหน่งแบบจาง, Auto-Follow ตามทีละลำ
+11. Date filter แสดง route ทั้งเส้นที่คาบเกี่ยวช่วงที่เลือก
+12. วงกลมเก็บเป็น polygon 64 จุด, ขอบแตะกันไม่นับว่าซ้อน, แถวที่ขาด attribute หรือไม่ใช่ polygon ให้ปฏิเสธ
+13. Shapefile ไม่มี `.prj` รับเมื่อพิกัดอยู่ในช่วง lat/lon พร้อมคำเตือน
+14. Summary แสดงราย route และราย leg, deviation > 10% สีเหลือง และ > 25% สีแดง (ปรับได้ใน config)
+15. Passphrase เริ่มต้น `changeme` เป็นแค่ประตูกันกดผิด ไม่ใช่ระบบความปลอดภัย
+16. แผนที่ใช้ canvas และ simplify เส้นตามระดับ zoom ส่วนการคำนวณใช้จุดดิบเสมอ
+
+## ความเสี่ยงที่รู้อยู่
+
+- มีแค่ข้อมูลจำลองใน `data_mockup/` (ดู `00-mockup-expected.md`) ยังไม่มีไฟล์จริง รูปแบบจริงอาจต่างออกไป และห้าม commit ข้อมูลจริง
+- ไม่กรอง jitter จุดแกว่งที่ขอบ Port/LQ จะสร้าง route สั้น ๆ จำนวนมาก
+- จุดที่ใกล้ centroid ที่สุดไม่ได้อยู่ที่ centroid พอดี deviation จึงติดลบเล็กน้อยได้
+- Polygon รูปเว้าอาจมี centroid อยู่นอกพื้นที่
+- ที่ 60x ข้อมูลหนึ่งวันเล่นจบใน 0.4 วินาที ควรทบทวนตัวเลือกความเร็วตอนทำ ticket 12
