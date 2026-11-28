@@ -69,7 +69,7 @@ export default function App() {
     if (playbackOpen) return setPlaybackWanted(false);
     const start = Math.min(...visible.map((d) => d.start_ts));
     // Start where the data starts, not at midnight.
-    clock.set({ day: dayOf(start), t: start, playing: false });
+    clock.set({ day: dayOf(start), t: start, playing: false, follow: null });
     setPlaybackWanted(true);
   }
 

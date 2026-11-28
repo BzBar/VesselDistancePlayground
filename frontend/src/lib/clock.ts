@@ -8,11 +8,12 @@ export interface ClockState {
   playing: boolean;
   speed: number;
   interval: number; // seconds of track drawn behind the vessel
+  follow: string | null; // vessel the camera is locked to
 }
 
 /** Playback time outside React state, so a tick only re-renders what shows the time. */
 export function createClock() {
-  let state: ClockState = { day: "", t: 0, playing: false, speed: 1, interval: 3600 };
+  let state: ClockState = { day: "", t: 0, playing: false, speed: 1, interval: 3600, follow: null };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<ClockState>) => {
     state = { ...state, ...patch };

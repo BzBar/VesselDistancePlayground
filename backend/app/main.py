@@ -246,7 +246,14 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     def playback(day: date, vessel: list[str] = Query([])) -> list[dict]:
         """One UTC+7 day of positions for the chosen vessels."""
         start = int(datetime(day.year, day.month, day.day, tzinfo=telemetry.LOCAL).timestamp())
-        return db.playback(db_path, vessel, start, start + 86400)
+        vessels = db.playback(db_path, vessel, start, start + 86400)
+        locations = db.list_locations(db_path)
+        shapes = [l["geometry"] for l in locations]
+        for entry in vessels:
+            # Each position gains the name of the location it is in, or None at sea.
+            tags = tag_points([p[1] for p in entry["points"]], [p[2] for p in entry["points"]], shapes)
+            entry["points"] = [(*p, None if t == AT_SEA else locations[t]["name"]) for p, t in zip(entry["points"], tags)]
+        return vessels
 
     @app.get("/api/routes")
     def routes(

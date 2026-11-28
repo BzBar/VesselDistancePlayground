@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 
 import PlaybackDock, { type DayRange } from "../components/PlaybackDock";
+import PlaybackHud from "../components/PlaybackHud";
 import PlaybackLayer from "../components/PlaybackLayer";
 import PolygonLayer from "../components/PolygonLayer";
 import RouteLayer from "../components/RouteLayer";
@@ -162,7 +163,12 @@ export default function MapView(props: Props) {
         )}
       </MapContainer>
 
-      {playback && <PlaybackDock clock={playback.clock} range={playback.range} onClose={playback.onClose} />}
+      {playback && (
+        <>
+          <PlaybackHud clock={playback.clock} vessels={playback.vessels} colors={colors} />
+          <PlaybackDock clock={playback.clock} range={playback.range} onClose={playback.onClose} />
+        </>
+      )}
 
       <div role="radiogroup" aria-label="Basemap" className="glass absolute top-3 right-3 z-[1000] flex gap-1 p-1">
         {BASEMAPS.map((b) => (
