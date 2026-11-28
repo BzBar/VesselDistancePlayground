@@ -1,5 +1,6 @@
 """SQLite persistence."""
 
+import json
 import sqlite3
 from contextlib import contextmanager
 from functools import lru_cache
@@ -7,7 +8,9 @@ from pathlib import Path
 from typing import Iterator
 
 import shapely
+from shapely.geometry import mapping
 
+from .shapefiles import Location
 from .telemetry import Telemetry
 
 # Each entry upgrades the schema by one version. Append only.
@@ -39,6 +42,17 @@ MIGRATIONS: list[str] = [
     ALTER TABLE points ADD COLUMN spike INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE datasets ADD COLUMN gaps INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE datasets ADD COLUMN longest_gap INTEGER NOT NULL DEFAULT 0;
+    """,
+    """
+    CREATE TABLE locations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        loc_type TEXT NOT NULL,
+        name_cal TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        geometry TEXT NOT NULL,  -- GeoJSON, WGS 84
+        lat REAL NOT NULL,       -- centroid
+        lon REAL NOT NULL
+    );
     """,
 ]
 
@@ -185,3 +199,33 @@ def routes(path: Path, zoom: int = MAX_DETAIL_ZOOM, bbox: Bbox | None = None) ->
             route["lines"] = _parts(geometry, bbox)
         result.append(route)
     return result
+
+
+def _location_values(location: Location) -> tuple:
+    """Column values in table order, without the id."""
+    centroid = location.geometry.centroid
+    return (location.name, location.loc_type, location.name_cal,
+            json.dumps(mapping(location.geometry)), centroid.y, centroid.x)
+
+
+def add_locations(path: Path, rows: list[tuple[int, Location]]) -> tuple[int, list[dict]]:
+    """Insert (row number, location) pairs. A repeated Name_Cal is rejected, the first one wins."""
+    added, rejected = 0, []
+    with connect(path) as connection:
+        for number, location in rows:
+            try:
+                connection.execute(
+                    "INSERT INTO locations (name, loc_type, name_cal, geometry, lat, lon) VALUES (?, ?, ?, ?, ?, ?)",
+                    _location_values(location),
+                )
+                added += 1
+            except sqlite3.IntegrityError:
+                rejected.append({"row": number, "reason": f"Name_Cal {location.name_cal!r} already exists"})
+    return added, rejected
+
+
+def list_locations(path: Path) -> list[dict]:
+    with connect(path) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute("SELECT * FROM locations ORDER BY name_cal").fetchall()
+    return [{**dict(row), "geometry": json.loads(row["geometry"])} for row in rows]
