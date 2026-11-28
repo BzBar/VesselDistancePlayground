@@ -39,7 +39,7 @@ The window needs the Microsoft Edge WebView2 Runtime (part of current Windows 10
 - [ ] Routes CSV, Legs CSV, locations CSV and GeoJSON download; CSV opens in Excel with Thai text intact
 - [ ] Overwrite and delete confirmation dialogs appear
 - [ ] Draw, edit (add and remove a vertex) and save a polygon
-- [ ] Playback: play, 60x, Auto-Follow
+- [ ] Playback: play, play backward, 60x, Auto-Follow; every point in the interval shows `hh:mm 3.5 knt`
 - [ ] Without internet: background is blank, everything else works
 - [ ] Close the window: the process leaves Task Manager
 - [ ] Reopen, and replace the `.exe` with a rebuilt one: data and basemap choice are kept

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addDays, dayOf, dayStart, pathBetween, positionAt, turn, type VesselDay } from "./playback";
+import { addDays, dayOf, dayStart, pathBetween, pointLabel, positionAt, samplesBetween, turn, type VesselDay } from "./playback";
 
 const vessel = (points: VesselDay["points"]): VesselDay => ({
   vessel: "A",
@@ -43,6 +43,20 @@ describe("position at time t", () => {
     expect(pathBetween(track, 50, 150)).toEqual([[7.5, 100.5], [8, 101], [8, 101.5]]);
     expect(pathBetween(track, -500, 50)).toEqual([[7, 100], [7.5, 100.5]]);
     expect(pathBetween(track, 20_000, 30_000)).toEqual([]);
+  });
+
+  it("returns every reported position in the interval, ends included", () => {
+    const times = (from: number, to: number) => samplesBetween(track.points, from, to).map((p) => p[0]);
+    expect(times(0, 200)).toEqual([0, 100, 200]);
+    expect(times(1, 199)).toEqual([100]);
+    expect(times(300, 900)).toEqual([]);
+    const dense = Array.from({ length: 3600 }, (_, i) => [i, 7, 100, 1, 0] as VesselDay["points"][number]);
+    expect(samplesBetween(dense, 0, 3599)).toHaveLength(3600); // nothing is thinned out
+  });
+
+  it("labels a position as hh:mm and knots", () => {
+    expect(pointLabel(1790809200, 3.5)).toBe("06:00 3.5 knt");
+    expect(pointLabel(1790809200, null)).toBe("06:00 N/A");
   });
 
   it("uses UTC+7 days", () => {

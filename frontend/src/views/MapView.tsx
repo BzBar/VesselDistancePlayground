@@ -127,13 +127,13 @@ export default function MapView(props: Props) {
   }
 
   return (
-    <div className="relative min-w-0 flex-1">
+    <div className={`relative min-w-0 flex-1 basemap-${basemapId}`}>
       <MapContainer
         center={GULF_OF_THAILAND}
         zoom={6}
         zoomControl={false}
         preferCanvas
-        className={`h-full w-full ${basemapId === "dark" ? "basemap-dark" : ""}`}
+        className="h-full w-full"
       >
         {basemap.layers.map((layer) => (
           <TileLayer
@@ -157,7 +157,7 @@ export default function MapView(props: Props) {
         <FocusLocations locations={focus} />
         <ViewSync routes={routes} dataKey={dataKey} onView={onView} />
         {playback ? (
-          <PlaybackLayer clock={playback.clock} vessels={playback.vessels} colors={colors} />
+          <PlaybackLayer clock={playback.clock} vessels={playback.vessels} colors={colors} darkMap={basemapId !== "light"} />
         ) : (
           <RouteLayer routes={shown} colors={colors} />
         )}
