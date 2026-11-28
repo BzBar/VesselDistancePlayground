@@ -26,7 +26,7 @@ let excludeSpikes = true;
 function healthy(url: string, init?: RequestInit) {
   if (url === "/api/health") return reply({ status: "ok", schema_version: 2 });
   if (url === "/api/datasets") return reply(imported ? [dataset] : []);
-  if (url === "/api/routes") return reply([]);
+  if (url.startsWith("/api/routes")) return reply([]);
   if (url === "/api/settings") {
     if (init?.method === "PUT") excludeSpikes = JSON.parse(init.body as string).exclude_spikes;
     return reply({ exclude_spikes: excludeSpikes });
@@ -134,5 +134,20 @@ describe("app shell", () => {
     fireEvent.click(toggle);
     await vi.waitFor(() => expect(toggle.checked).toBe(false));
     expect(excludeSpikes).toBe(false);
+  });
+
+  it("filters vessels with search and Select All", async () => {
+    imported = true;
+    renderApp();
+    const vessel = await screen.findByRole<HTMLInputElement>("checkbox", { name: "MV A" });
+    const all = screen.getByRole<HTMLInputElement>("checkbox", { name: "Select All" });
+    expect([vessel.checked, all.checked]).toEqual([true, true]);
+    fireEvent.click(all);
+    expect(vessel.checked).toBe(false);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+    expect(screen.queryByRole("checkbox", { name: "MV A" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "mv" } });
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "MV A" }).checked).toBe(true);
   });
 });

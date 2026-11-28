@@ -1,9 +1,8 @@
-import { divIcon, latLngBounds } from "leaflet";
-import { useEffect, useMemo } from "react";
-import { Marker, Polyline, Tooltip, useMap } from "react-leaflet";
+import { divIcon } from "leaflet";
+import { Fragment } from "react";
+import { Marker, Polyline, Tooltip } from "react-leaflet";
 
 import type { Route } from "../lib/api";
-import { vesselColors } from "../lib/colors";
 
 const endIcon = (letter: "A" | "B", color: string) =>
   divIcon({
@@ -14,29 +13,23 @@ const endIcon = (letter: "A" | "B", color: string) =>
     iconAnchor: letter === "A" ? [20, 12] : [4, 12],
   });
 
-export default function RouteLayer({ routes: all }: { routes: Route[] }) {
-  const map = useMap();
-  // A dataset whose points are all excluded spikes has nothing to draw.
-  const routes = useMemo(() => all.filter((r) => r.coords.length > 0), [all]);
-  const colors = vesselColors(routes.map((r) => r.vessel));
+interface Props {
+  routes: Route[];
+  colors: Map<string, string>;
+}
 
-  // Show everything whenever the set of datasets changes.
-  useEffect(() => {
-    const bounds = latLngBounds(routes.flatMap((r) => r.coords));
-    if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
-  }, [map, routes]);
-
+export default function RouteLayer({ routes, colors }: Props) {
   return routes.map((route) => {
-    const color = colors.get(route.vessel)!;
+    const color = colors.get(route.vessel);
     const label = `${route.vessel} ${route.month}`;
     return (
-      <span key={route.id}>
-        <Polyline positions={route.coords} pathOptions={{ color, weight: 2.5 }}>
+      <Fragment key={route.id}>
+        <Polyline positions={route.lines} pathOptions={{ color, weight: 2.5 }}>
           <Tooltip sticky>{label}</Tooltip>
         </Polyline>
-        <Marker position={route.coords[0]} icon={endIcon("A", color)} title={`Start: ${label}`} />
-        <Marker position={route.coords[route.coords.length - 1]} icon={endIcon("B", color)} title={`End: ${label}`} />
-      </span>
+        {route.start && <Marker position={route.start} icon={endIcon("A", color!)} title={`Start: ${label}`} />}
+        {route.end && <Marker position={route.end} icon={endIcon("B", color!)} title={`End: ${label}`} />}
+      </Fragment>
     );
   });
 }

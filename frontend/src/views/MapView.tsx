@@ -1,10 +1,11 @@
+import { latLngBounds } from "leaflet";
 import { Ship } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 
 import RouteLayer from "../components/RouteLayer";
 import { useToast } from "../components/Toasts";
-import type { Route } from "../lib/api";
+import type { Route, View } from "../lib/api";
 import { BASEMAPS, type Basemap } from "../lib/basemaps";
 
 const GULF_OF_THAILAND: [number, number] = [9.0, 101.0];
@@ -30,6 +31,30 @@ function ResizeWatcher() {
   return null;
 }
 
+/** Zoom level from which only the visible part of each line is requested. */
+const CLIP_ZOOM = 10;
+
+/** Report the view after each pan or zoom, and fit the map when the data set changes. */
+function ViewSync({ routes, dataKey, onView }: { routes: Route[]; dataKey: string; onView: (view: View) => void }) {
+  const map = useMapEvents({
+    moveend: () => {
+      const zoom = Math.round(map.getZoom());
+      if (zoom < CLIP_ZOOM) return onView({ zoom });
+      const area = map.getBounds().pad(0.5);
+      onView({ zoom, bbox: [area.getSouth(), area.getWest(), area.getNorth(), area.getEast()] });
+    },
+  });
+  const fitted = useRef("");
+  useEffect(() => {
+    // Wait for the lines of every dataset before fitting, and do it once per change.
+    if (routes.map((r) => r.id).sort().join() !== dataKey || fitted.current === dataKey) return;
+    fitted.current = dataKey;
+    const bounds = latLngBounds(routes.flatMap((r) => r.bounds ?? []));
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+  }, [map, routes, dataKey]);
+  return null;
+}
+
 function CursorReadout() {
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
   useMapEvents({
@@ -43,7 +68,15 @@ function CursorReadout() {
   );
 }
 
-export default function MapView({ routes }: { routes: Route[] }) {
+interface Props {
+  routes: Route[];
+  visible: Set<number>;
+  colors: Map<string, string>;
+  dataKey: string; // ids of all datasets
+  onView: (view: View) => void;
+}
+
+export default function MapView({ routes, visible, colors, dataKey, onView }: Props) {
   const [basemapId, setBasemapId] = useState(savedBasemap);
   const toast = useToast();
   const basemap = BASEMAPS.find((b) => b.id === basemapId)!;
@@ -82,7 +115,8 @@ export default function MapView({ routes }: { routes: Route[] }) {
         <ScaleControl position="bottomleft" imperial={false} />
         <ResizeWatcher />
         <CursorReadout />
-        <RouteLayer routes={routes} />
+        <ViewSync routes={routes} dataKey={dataKey} onView={onView} />
+        <RouteLayer routes={routes.filter((r) => visible.has(r.id))} colors={colors} />
       </MapContainer>
 
       <div role="radiogroup" aria-label="Basemap" className="glass absolute top-3 right-3 z-[1000] flex gap-1 p-1">
@@ -99,7 +133,7 @@ export default function MapView({ routes }: { routes: Route[] }) {
         ))}
       </div>
 
-      {routes.length === 0 && (
+      {dataKey === "" && (
         <div className="pointer-events-none absolute inset-0 z-[900] grid place-items-center p-4">
           <div className="glass max-w-sm p-5 text-center">
             <Ship className="mx-auto mb-2 text-action" size={28} aria-hidden />

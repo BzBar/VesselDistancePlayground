@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/04-filters-and-large-data.md`
+**Next:** `tickets/05-admin-and-shapefile-import.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -18,7 +18,12 @@
   - ตรวจแล้ว: pytest 62, vitest 9; Chrome กับ mockup ได้ 91 แถว และ 92 เมื่อปิด toggle
   - ตัดสินระหว่างทำ: badge Poor เมื่อแถวถูกตัดเกิน 5%, Check เมื่อมีปัญหาใด ๆ; จุดเริ่มเสีย = ช่วงหัวไฟล์ที่สั้นกว่าช่วงถัดไป
   - ข้อมูลที่ import ก่อน migration 3 ไม่มีธง spike ต้อง import ใหม่; สัดส่วน At Sea ทำใน ticket 08
-- [ ] 04 Filter เรือ/วันที่ และรองรับข้อมูลใหญ่
+- [x] 04 Filter เรือ/วันที่ และรองรับข้อมูลใหญ่
+  - ไฟล์: `FilterPanel.tsx`, `lib/filters.ts`, `/api/routes?zoom=&south=...`, `scripts/perf.py`
+  - ตรวจแล้ว: pytest 65, vitest 14
+  - วัด 2,102,400 จุด (240 ไฟล์, Mac นี้, 2026-11-29): import 13.4 s, list datasets 0.43 s, DB 79 MB, เส้นขึ้นจอครั้งแรกใน Chrome headless 0.6 s (server อุ่นแล้ว; คำนวณเส้นครั้งแรกบน server 1.1 s)
+  - ซูม/pan: โหลดเส้นระดับใหม่ครั้งแรก 1.3-2.2 s, ไม่มี long task เกิน 50 ms
+  - ข้อจำกัด: วัดใน headless ไม่ใช่ pywebview บน Windows; เรือ 20 ลำทั้งปีมี marker A/B 480 อันซ้อนกันบนจอ ควรใช้ filter
 
 ## Slice 2: ข้อมูล polygon
 - [ ] 05 Admin, passphrase และ import shapefile

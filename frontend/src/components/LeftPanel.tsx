@@ -25,9 +25,10 @@ interface Props {
   importing: boolean;
   onFiles: (files: File[]) => void;
   onReport: (id: number) => void;
+  children?: ReactNode; // filters, shown in step 2
 }
 
-export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport }: Props) {
+export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport, children }: Props) {
   const [mode, setMode] = useState<(typeof MODES)[number]>("Month");
 
   function take(list: FileList | null) {
@@ -98,7 +99,7 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-xs text-slate-500">Vessel, route and date filters appear after data is imported.</p>
+            {children ?? <p className="mt-2 text-xs text-slate-500">Vessel, route and date filters appear after data is imported.</p>}
           </Step>
 
           <Step number={3} title="Actions">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useToast } from "../components/Toasts";
-import { fetchDatasets, fetchRoutes, fetchSettings, importTelemetry, saveExcludeSpikes, SERVER_DOWN, type Dataset, type Route } from "./api";
+import { fetchDatasets, fetchRoutes, fetchSettings, importTelemetry, saveExcludeSpikes, SERVER_DOWN, type Dataset, type Route, type View } from "./api";
 
 export function useTelemetry() {
   const [datasets, setDatasets] = useState<Dataset[]>([]);
@@ -9,14 +9,16 @@ export function useTelemetry() {
   const [importing, setImporting] = useState(false);
   const [excludeSpikes, setExcludeSpikes] = useState(true);
   const [reportId, setReportId] = useState<number | null>(null);
+  const [view, setView] = useState<View>({ zoom: 6 });
+  const [version, setVersion] = useState(0); // bumped when stored data or settings change
   const toast = useToast();
 
   const reload = useCallback(async () => {
     try {
-      const [nextDatasets, nextRoutes, settings] = await Promise.all([fetchDatasets(), fetchRoutes(), fetchSettings()]);
+      const [nextDatasets, settings] = await Promise.all([fetchDatasets(), fetchSettings()]);
       setExcludeSpikes(settings.exclude_spikes);
       setDatasets(nextDatasets);
-      setRoutes(nextRoutes);
+      setVersion((v) => v + 1);
     } catch {
       toast("error", SERVER_DOWN);
     }
@@ -25,6 +27,18 @@ export function useTelemetry() {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // Lines depend on the view, so they are fetched apart from the dataset list.
+  useEffect(() => {
+    let stale = false;
+    fetchRoutes(view).then(
+      (next) => !stale && setRoutes(next),
+      () => !stale && toast("error", SERVER_DOWN),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [view, version, toast]);
 
   async function importFiles(files: File[]) {
     setImporting(true);
@@ -72,5 +86,5 @@ export function useTelemetry() {
 
   const report = datasets.find((d) => d.id === reportId) ?? null;
 
-  return { datasets, routes, importing, importFiles, excludeSpikes, changeExcludeSpikes, report, setReportId };
+  return { datasets, routes, setView, importing, importFiles, excludeSpikes, changeExcludeSpikes, report, setReportId };
 }

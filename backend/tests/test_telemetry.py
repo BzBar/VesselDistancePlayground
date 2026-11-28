@@ -127,7 +127,7 @@ def test_import_persists_and_overwrite_needs_confirmation(tmp_path):
 
     assert upload(client, smaller, overwrite=True).status_code == 201
     assert [d["points"] for d in client.get("/api/datasets").json()] == [1]
-    assert client.get("/api/routes").json()[0]["coords"] == [[7.15, 100.52]]
+    assert client.get("/api/routes").json()[0]["start"] == [7.15, 100.52]
 
 
 def test_failed_overwrite_keeps_old_rows(tmp_path):

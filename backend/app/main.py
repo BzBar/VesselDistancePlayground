@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, Header, HTTPException
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -28,6 +29,7 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     app.state.db_path = db_path
     # Reject other Host headers so a web page cannot reach this server by DNS rebinding.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.add_middleware(GZipMiddleware, minimum_size=10_000, compresslevel=1)
 
     @app.get("/api/health")
     def health() -> dict:
@@ -65,8 +67,15 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
         return db.list_datasets(db_path)
 
     @app.get("/api/routes")
-    def routes() -> list[dict]:
-        return db.routes(db_path)
+    def routes(
+        zoom: int = db.MAX_DETAIL_ZOOM,
+        south: float | None = None,
+        west: float | None = None,
+        north: float | None = None,
+        east: float | None = None,
+    ) -> list[dict]:
+        bbox = (south, west, north, east)
+        return db.routes(db_path, zoom, None if None in bbox else bbox)
 
     if static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")

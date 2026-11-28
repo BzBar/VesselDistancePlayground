@@ -1,10 +1,13 @@
 import { Anchor } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import FilterPanel from "./components/FilterPanel";
 import LeftPanel from "./components/LeftPanel";
 import QualityReport from "./components/QualityReport";
 import { useToast } from "./components/Toasts";
 import { fetchHealth, SERVER_DOWN } from "./lib/api";
+import { vesselColors } from "./lib/colors";
+import { NO_FILTERS, visibleIds } from "./lib/filters";
 import { useTelemetry } from "./lib/useTelemetry";
 import AdminView from "./views/AdminView";
 import MapView from "./views/MapView";
@@ -26,6 +29,9 @@ export default function App() {
   const [server, setServer] = useState<Server>("connecting");
   const toast = useToast();
   const telemetry = useTelemetry();
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const colors = vesselColors(telemetry.datasets.map((d) => d.vessel));
+  const dataKey = telemetry.datasets.map((d) => d.id).sort().join();
 
   useEffect(() => {
     let cancelled = false;
@@ -91,8 +97,16 @@ export default function App() {
             importing={telemetry.importing}
             onFiles={telemetry.importFiles}
             onReport={telemetry.setReportId}
+          >
+            {telemetry.datasets.length > 0 ? <FilterPanel colors={colors} filters={filters} onChange={setFilters} /> : undefined}
+          </LeftPanel>
+          <MapView
+            routes={telemetry.routes}
+            visible={visibleIds(telemetry.datasets, filters)}
+            colors={colors}
+            dataKey={dataKey}
+            onView={telemetry.setView}
           />
-          <MapView routes={telemetry.routes} />
           {telemetry.report && (
             <QualityReport
               dataset={telemetry.report}
