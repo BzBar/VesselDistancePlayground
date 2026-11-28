@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -6,6 +6,8 @@ import { ToastProvider } from "./components/Toasts";
 
 // Leaflet needs real layout; the map itself is checked in the browser.
 vi.mock("./views/MapView", () => ({ default: () => <div>map</div> }));
+// Charts need a real canvas; they are checked in the browser.
+vi.mock("./components/DistanceChart", () => ({ default: ({ title }: { title: string }) => <figure>{title}</figure> }));
 
 const renderApp = () =>
   render(
@@ -296,7 +298,7 @@ describe("app shell", () => {
 
     const route = await screen.findByRole("button", { name: "Route_MV A_2026_10" });
     expect(screen.getByRole("tab", { name: "Summary" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByText("20.00%").className).toContain("text-amber-700");
+    expect(within(screen.getByRole("table")).getByText("20.00%").className).toContain("text-amber-700");
     expect(screen.getByText("Signal gap > 2 h")).toBeTruthy();
     expect(screen.getByRole("list", { name: "Calculation warnings" }).textContent).toContain("no route");
     fireEvent.click(route);
@@ -306,5 +308,26 @@ describe("app shell", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Map" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Route_MV A_2026_10" }));
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/results/line?unique_fk=")));
+  });
+
+  it("shows KPIs for the filtered routes and offers recalculation when stale", async () => {
+    imported = true;
+    shapesImported = true;
+    overlapping = false;
+    results = { ...calculated, mode: "LQ-LQ", stale: true };
+    renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Summary" }));
+
+    expect((await screen.findByRole("group", { name: "Total actual" })).textContent).toContain("12.0");
+    expect(screen.getByRole("group", { name: "Average deviation" }).textContent).toContain("20.00%");
+    expect(screen.getByText("Actual vs segmental per vessel")).toBeTruthy();
+    const filters = within(screen.getByRole("complementary", { name: "Result filters" }));
+    fireEvent.click(await filters.findByRole("checkbox", { name: "MV A" }));
+    expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("0");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Routes CSV" }).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Calculate again" }));
+    await vi.waitFor(() => expect(screen.queryByText("Stale")).toBeNull());
+    expect(screen.getByRole("heading", { name: /LQ-LQ results/ })).toBeTruthy(); // same mode as before
   });
 });
