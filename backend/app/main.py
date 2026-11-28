@@ -1,14 +1,15 @@
 """FastAPI application: JSON API under /api, built frontend everywhere else."""
 
+import hmac
 from pathlib import Path
 
-from fastapi import Body, FastAPI, Header, HTTPException
+from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
-from pydantic import BaseModel
+from pydantic import Base64Bytes, BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import db, telemetry
+from . import db, shapefiles, telemetry
 from .config import load_config, user_data_dir
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -16,6 +17,19 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 class Settings(BaseModel):
     exclude_spikes: bool
+
+
+class Unlock(BaseModel):
+    passphrase: str
+
+
+class Upload(BaseModel):
+    name: str
+    data: Base64Bytes
+
+
+class ShapefileUpload(BaseModel):
+    files: list[Upload]
 
 
 def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -> FastAPI:
@@ -61,6 +75,38 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     def update_settings(new: Settings) -> Settings:
         db.set_exclude_spikes(db_path, new.exclude_spikes)
         return new
+
+    # One local user: unlocked until the application is restarted.
+    app.state.unlocked = False
+
+    def require_admin() -> None:
+        if not app.state.unlocked:
+            raise HTTPException(403, "Admin is locked.")
+
+    @app.get("/api/admin")
+    def admin_state() -> dict:
+        return {"unlocked": app.state.unlocked}
+
+    @app.post("/api/admin/unlock")
+    def unlock(body: Unlock) -> dict:
+        if not hmac.compare_digest(body.passphrase.encode(), str(config.admin_passphrase).encode()):
+            raise HTTPException(403, "Wrong passphrase.")
+        app.state.unlocked = True
+        return {"unlocked": True}
+
+    @app.get("/api/locations")
+    def locations() -> list[dict]:
+        return db.list_locations(db_path)
+
+    @app.post("/api/locations/shapefile", dependencies=[Depends(require_admin)])
+    def import_shapefile(body: ShapefileUpload) -> dict:
+        try:
+            rows, rejected, warnings = shapefiles.read({f.name: f.data for f in body.files})
+        except shapefiles.ShapefileError as error:
+            raise HTTPException(422, str(error)) from error
+        added, duplicates = db.add_locations(db_path, rows)
+        rejected = sorted(rejected + duplicates, key=lambda r: r["row"])
+        return {"imported": added, "rejected": rejected, "warnings": warnings}
 
     @app.get("/api/datasets")
     def datasets() -> list[dict]:

@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/05-admin-and-shapefile-import.md`
+**Next:** `tickets/06-draw-edit-polygons-and-overlap.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -26,7 +26,11 @@
   - ข้อจำกัด: วัดใน headless ไม่ใช่ pywebview บน Windows; เรือ 20 ลำทั้งปีมี marker A/B 480 อันซ้อนกันบนจอ ควรใช้ filter
 
 ## Slice 2: ข้อมูล polygon
-- [ ] 05 Admin, passphrase และ import shapefile
+- [x] 05 Admin, passphrase และ import shapefile
+  - ไฟล์: `backend/app/shapefiles.py`, migration 4, `/api/admin*`, `/api/locations*`; `AdminPanel.tsx`, `AdminLock.tsx`, `PolygonLayer.tsx`, `SidePanel.tsx`, `lib/useLocations.ts`
+  - ตรวจแล้ว: pytest 79, vitest 15; Chrome ปลดล็อก, import mockup 4 polygon, อยู่หลัง reload, hover เห็นชื่อและประเภท
+  - ตัดสินระหว่างทำ: อัปโหลดทีละ shapefile; `Name_Cal` ซ้ำไม่สนตัวพิมพ์; polygon ที่ตัดกับตัวเองถูกปฏิเสธตั้งแต่ import; แท็บ Admin ใช้แผนที่เดียวกับแท็บ Map
+  - ปลดล็อกค้างจนปิด server; endpoint ที่แก้ polygon ต้องปลดล็อกก่อน
 - [ ] 06 วาด/แก้ polygon และตรวจการซ้อน
 - [ ] 07 Coordinate Sheet และ export
 - [ ] 08 Spatial tagging และลำดับ visit

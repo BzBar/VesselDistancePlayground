@@ -1,8 +1,9 @@
-import { Calculator, ChevronLeft, ChevronRight, Play, Upload } from "lucide-react";
+import { Calculator, Play, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type { Dataset } from "../lib/api";
 import { healthLevel, LEVEL_STYLE } from "../lib/health";
+import SidePanel, { type PanelProps } from "./SidePanel";
 
 const MODES = ["Month", "Port-Port", "LQ-LQ"] as const;
 
@@ -18,9 +19,7 @@ function Step({ number, title, children }: { number: number; title: string; chil
   );
 }
 
-interface Props {
-  open: boolean;
-  onToggle: () => void;
+interface Props extends PanelProps {
   datasets: Dataset[];
   importing: boolean;
   onFiles: (files: File[]) => void;
@@ -36,9 +35,7 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
   }
 
   return (
-    <div className="relative z-[1100] flex shrink-0">
-      {open && (
-        <aside aria-label="Workflow" className="w-[320px] space-y-3 overflow-y-auto border-r border-slate-200 bg-panel p-3">
+    <SidePanel open={open} onToggle={onToggle} label="Workflow">
           <Step number={1} title="Import Telemetry">
             <label
               onDrop={(event) => {
@@ -117,16 +114,6 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
               </span>
             </div>
           </Step>
-        </aside>
-      )}
-      <button
-        onClick={onToggle}
-        aria-label={open ? "Collapse panel" : "Expand panel"}
-        aria-expanded={open}
-        className="glass absolute top-3 left-full z-[1100] ml-2 grid size-8 place-items-center"
-      >
-        {open ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
-      </button>
-    </div>
+    </SidePanel>
   );
 }

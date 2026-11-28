@@ -21,12 +21,26 @@ const dataset = {
   start_ts: 1790809200, end_ts: 1790971200,
 };
 let imported = false;
+let shapesImported = false;
+const location = {
+  id: 1, name: "Port", loc_type: "Port", name_cal: "P", lat: 7, lon: 100,
+  geometry: { type: "Polygon", coordinates: [[[100, 7], [100, 7.1], [100.1, 7], [100, 7]]] },
+};
 let excludeSpikes = true;
 
 function healthy(url: string, init?: RequestInit) {
   if (url === "/api/health") return reply({ status: "ok", schema_version: 2 });
   if (url === "/api/datasets") return reply(imported ? [dataset] : []);
   if (url.startsWith("/api/routes")) return reply([]);
+  if (url === "/api/locations") return reply(shapesImported ? [location] : []);
+  if (url === "/api/admin") return reply({ unlocked: false });
+  if (url === "/api/admin/unlock") {
+    return JSON.parse(init!.body as string).passphrase === "changeme" ? reply({ unlocked: true }) : reply({}, 403);
+  }
+  if (url === "/api/locations/shapefile") {
+    shapesImported = true;
+    return reply({ imported: 1, rejected: [{ row: 2, reason: "empty Name" }], warnings: [] });
+  }
   if (url === "/api/settings") {
     if (init?.method === "PUT") excludeSpikes = JSON.parse(init.body as string).exclude_spikes;
     return reply({ exclude_spikes: excludeSpikes });
@@ -43,6 +57,7 @@ const chooseFile = (name: string) =>
 
 beforeEach(() => {
   imported = false;
+  shapesImported = false;
   excludeSpikes = true;
   vi.stubGlobal("fetch", vi.fn(healthy));
 });
@@ -71,7 +86,7 @@ describe("app shell", () => {
     renderApp();
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Map", "Admin", "Summary"]);
     fireEvent.click(screen.getByRole("tab", { name: "Admin" }));
-    expect(screen.getByText("Location master data")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Unlock Admin" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Summary" }));
     expect(screen.getByText("No results yet")).toBeTruthy();
   });
@@ -149,5 +164,26 @@ describe("app shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "mv" } });
     expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "MV A" }).checked).toBe(true);
+  });
+
+  it("unlocks Admin with the passphrase and reports a shapefile import", async () => {
+    renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Admin" }));
+    const field = screen.getByLabelText("Passphrase");
+    fireEvent.change(field, { target: { value: "wrong" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Wrong passphrase.");
+    fireEvent.change(field, { target: { value: "changeme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(await screen.findByRole("complementary", { name: "Location admin" })).toBeTruthy();
+
+    chooseFile("a.shp");
+    expect(await screen.findByText("Row 2: empty Name")).toBeTruthy();
+    expect(screen.getByText(/location\(s\) stored/).textContent).toBe("1 location(s) stored.");
+
+    // Stays unlocked after leaving the tab.
+    fireEvent.click(screen.getByRole("tab", { name: "Map" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Admin" }));
+    expect(screen.queryByRole("dialog", { name: "Unlock Admin" })).toBeNull();
   });
 });

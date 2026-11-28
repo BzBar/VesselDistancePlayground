@@ -1,6 +1,7 @@
 import { Anchor } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import AdminPanel from "./components/AdminPanel";
 import FilterPanel from "./components/FilterPanel";
 import LeftPanel from "./components/LeftPanel";
 import QualityReport from "./components/QualityReport";
@@ -8,8 +9,9 @@ import { useToast } from "./components/Toasts";
 import { fetchHealth, SERVER_DOWN } from "./lib/api";
 import { vesselColors } from "./lib/colors";
 import { NO_FILTERS, visibleIds } from "./lib/filters";
+import { useLocations } from "./lib/useLocations";
 import { useTelemetry } from "./lib/useTelemetry";
-import AdminView from "./views/AdminView";
+import AdminLock from "./views/AdminLock";
 import MapView from "./views/MapView";
 import SummaryView from "./views/SummaryView";
 
@@ -29,9 +31,12 @@ export default function App() {
   const [server, setServer] = useState<Server>("connecting");
   const toast = useToast();
   const telemetry = useTelemetry();
+  const spatial = useLocations();
   const [filters, setFilters] = useState(NO_FILTERS);
   const colors = vesselColors(telemetry.datasets.map((d) => d.vessel));
   const dataKey = telemetry.datasets.map((d) => d.id).sort().join();
+  const admin = tab === "Admin" && spatial.unlocked;
+  const panel = { open: panelOpen, onToggle: () => setPanelOpen((open) => !open) };
 
   useEffect(() => {
     let cancelled = false;
@@ -89,25 +94,31 @@ export default function App() {
 
       <main className="relative min-h-0 flex-1">
         {/* The map stays mounted so its position survives tab changes. */}
-        <div className={`absolute inset-0 flex ${tab === "Map" ? "" : "invisible"}`}>
-          <LeftPanel
-            open={panelOpen}
-            onToggle={() => setPanelOpen((open) => !open)}
-            datasets={telemetry.datasets}
-            importing={telemetry.importing}
-            onFiles={telemetry.importFiles}
-            onReport={telemetry.setReportId}
-          >
-            {telemetry.datasets.length > 0 ? <FilterPanel colors={colors} filters={filters} onChange={setFilters} /> : undefined}
-          </LeftPanel>
+        <div className={`absolute inset-0 flex ${tab === "Summary" ? "invisible" : ""}`}>
+          {admin ? (
+            <AdminPanel {...panel} locations={spatial.locations} report={spatial.report} onFiles={spatial.importFiles} />
+          ) : (
+            <LeftPanel
+              {...panel}
+              datasets={telemetry.datasets}
+              importing={telemetry.importing}
+              onFiles={telemetry.importFiles}
+              onReport={telemetry.setReportId}
+            >
+              {telemetry.datasets.length > 0 ? <FilterPanel colors={colors} filters={filters} onChange={setFilters} /> : undefined}
+            </LeftPanel>
+          )}
           <MapView
+            locations={spatial.locations}
+            focus={spatial.focus}
+            onboarding={tab === "Map"}
             routes={telemetry.routes}
             visible={visibleIds(telemetry.datasets, filters)}
             colors={colors}
             dataKey={dataKey}
             onView={telemetry.setView}
           />
-          {telemetry.report && (
+          {tab === "Map" && telemetry.report && (
             <QualityReport
               dataset={telemetry.report}
               excludeSpikes={telemetry.excludeSpikes}
@@ -116,7 +127,9 @@ export default function App() {
             />
           )}
         </div>
-        {tab === "Admin" && <AdminView />}
+        {tab === "Admin" && !spatial.unlocked && (
+          <AdminLock onUnlocked={() => spatial.setUnlocked(true)} onCancel={() => setTab("Map")} />
+        )}
         {tab === "Summary" && <SummaryView />}
       </main>
     </div>

@@ -58,12 +58,61 @@ export function fetchRoutes({ zoom, bbox }: View) {
 export const fetchSettings = () => getJson<{ exclude_spikes: boolean }>("/api/settings");
 
 export async function saveExcludeSpikes(value: boolean): Promise<void> {
-  const response = await fetch("/api/settings", {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ exclude_spikes: value }),
-  });
+  const response = await sendJson("/api/settings", "PUT", { exclude_spikes: value });
   if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+}
+
+export interface Location {
+  id: number;
+  name: string;
+  loc_type: string;
+  name_cal: string;
+  lat: number; // centroid
+  lon: number;
+  geometry:
+    | { type: "Polygon"; coordinates: number[][][] }
+    | { type: "MultiPolygon"; coordinates: number[][][][] };
+}
+
+export interface ShapefileReport {
+  imported: number;
+  rejected: { row: number; reason: string }[];
+  warnings: string[];
+}
+
+export const fetchLocations = () => getJson<Location[]>("/api/locations");
+export const fetchAdmin = () => getJson<{ unlocked: boolean }>("/api/admin");
+
+async function sendJson(url: string, method: string, body: unknown): Promise<Response> {
+  return fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+
+/** The server's explanation, or the status code. */
+async function problem(response: Response): Promise<Error> {
+  const body = await response.json().catch(() => null);
+  return new Error(typeof body?.detail === "string" ? body.detail : `Server error ${response.status}`);
+}
+
+export async function unlockAdmin(passphrase: string): Promise<boolean> {
+  const response = await sendJson("/api/admin/unlock", "POST", { passphrase });
+  if (response.status === 403) return false;
+  if (!response.ok) throw await problem(response);
+  return true;
+}
+
+const base64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error(`Cannot read ${file.name}.`));
+    reader.readAsDataURL(file);
+  });
+
+export async function importShapefile(files: File[]): Promise<ShapefileReport> {
+  const payload = await Promise.all(files.map(async (f) => ({ name: f.name, data: await base64(f) })));
+  const response = await sendJson("/api/locations/shapefile", "POST", { files: payload });
+  if (!response.ok) throw await problem(response);
+  return response.json();
 }
 
 export type ImportResult =
