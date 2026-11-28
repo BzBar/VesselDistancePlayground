@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/10-port-port-and-lq-lq-modes.md`
+**Next:** `tickets/11-summary-kpi-charts-export.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -54,7 +54,11 @@
   - ตรวจแล้ว: pytest 106, vitest 20; Chrome กับ mockup: actual 286.835, segmental 286.818, 5 leg ตรงเฉลย
   - เก็บผลคำนวณล่าสุดชุดเดียว (ข้ามการปิดเปิดแอปได้); สีเตือนใช้เฉพาะ deviation บวกที่เกินเกณฑ์
   - ปุ่ม Calculate ปิดด้วยเมื่อยังไม่มี polygon
-- [ ] 10 โหมด Port-Port และ LQ-LQ
+- [x] 10 โหมด Port-Port และ LQ-LQ
+  - ไฟล์: `calculate.py` (`stitch`, `trip_routes`), `tests/test_trips.py`
+  - ตรวจแล้ว: pytest 117, vitest 20; Chrome กับ mockup: Port-Port 286.835/286.818, LQ-LQ 40.897/40.897
+  - `Seq` เริ่ม 1 ใหม่ต่อเรือต่อเดือนที่ออกเดินทาง; เวลาออกเดินทางคือเวลาของจุดตัดที่ Port/LQ ต้นทาง
+  - ข้ามเดือน, หลาย trip และ round trip ทดสอบด้วยข้อมูลสร้างเอง ยังไม่มีไฟล์จริง
 - [ ] 11 KPI, กราฟ, export และสถานะ stale
 
 ## Slice 4: Playback และ packaging
