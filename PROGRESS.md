@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/13-playback-hud-trail-follow.md`
+**Next:** `tickets/14-desktop-wrapper-and-build.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -72,7 +72,11 @@
   - ตรวจแล้ว: pytest 121, vitest 31; Chrome 2 ลำ: 60x, หมุน marker, ซ่อนนอกช่วง, เฟรมกลาง 16.7 ms
   - เปลี่ยนจาก spec ตามที่เจ้าของโปรเจกต์ยืนยัน: slider + interval (ค่าเริ่มต้น 1 ชม.), เส้นนอกช่วงจางมาก, 1x = 10 นาที/วินาที
   - ที่ซูมไกล เส้นในช่วง interval ของเรือช้าอาจถูกไอคอนบังหมด; เปิด playback จะซ่อน Data Quality Report
-- [ ] 13 HUD, trail และ Auto-Follow
+- [x] 13 HUD, trail และ Auto-Follow
+  - ไฟล์: `PlaybackHud.tsx`, `/api/playback` เพิ่มชื่อ location ต่อจุด
+  - ตรวจแล้ว: pytest 122, vitest 33; Chrome กับ mockup ได้ค่า HUD ถูกต้อง, Auto-Follow ล็อกเรือกลางจอ
+  - 21 ลำ (1 จุด/นาที): เฟรมกลาง 16.7 ms ทั้งหน้าต่าง 1 ชม. และ 24 ชม. ใน headless Chrome; ยังไม่ได้วัดกับข้อมูลความถี่ระดับวินาทีหลายลำ
+  - Zone, speed อิงจุดที่รายงานจริงล่าสุด ส่วน Lat/Lon และ heading เป็นค่า interpolate; HUD แสดงทุกลำเป็นรายการ
 - [ ] 14 Desktop wrapper และ `build.py`
 
 ## Caveats

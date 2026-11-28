@@ -1,5 +1,5 @@
-/** One position: [unix seconds, lat, lon, speed (kn), heading (deg)]. */
-export type Sample = [number, number, number, number | null, number | null];
+/** One position: [unix seconds, lat, lon, speed (kn), heading (deg), location name]. */
+export type Sample = [number, number, number, number | null, number | null, (string | null)?];
 
 export interface VesselDay {
   vessel: string;
@@ -15,6 +15,7 @@ export interface Position {
   heading: number | null; // reported (smoothed between fixes), null when not available
   course: number; // direction to draw the marker
   held: boolean; // inside a signal gap: showing the last known position
+  zone: string | null; // location of the last reported position, null at sea
 }
 
 export const GAP_SECONDS = 2 * 3600;
@@ -76,7 +77,7 @@ export function positionAt({ points, first_ts, last_ts }: VesselDay, t: number):
   const between = (k: 1 | 2) => (share ? a[k] + (b![k] - a[k]) * share : a[k]);
   const heading = a[4] !== null && share && b![4] !== null ? turn(a[4], b![4], share) : a[4];
   const course = heading ?? (b && bearing(a, b)) ?? (i > 0 ? bearing(points[i - 1], a) : null) ?? 0;
-  return { lat: between(1), lon: between(2), speed: a[3], heading, course, held };
+  return { lat: between(1), lon: between(2), speed: a[3], heading, course, held, zone: a[5] ?? null };
 }
 
 /** The path travelled between two times, with interpolated ends. */

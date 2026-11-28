@@ -36,7 +36,7 @@ interface Props {
 }
 
 export default function PlaybackLayer({ clock, vessels, colors }: Props) {
-  const { t, day, interval } = useClock(clock, (s) => s);
+  const { t, day, interval, follow } = useClock(clock, (s) => s);
   const map = useMap();
   const start = dayStart(day);
   // The whole day, drawn very faintly behind the window.
@@ -46,6 +46,13 @@ export default function PlaybackLayer({ clock, vessels, colors }: Props) {
     const bounds = latLngBounds(days.flat());
     if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], paddingBottomRight: [40, 140], maxZoom: 12 });
   }, [map, days]);
+
+  // Camera lock: keep the followed vessel centred. It stays put while that vessel has no data.
+  const target = vessels.find((v) => v.vessel === follow);
+  const locked = target ? positionAt(target, t) : null;
+  useEffect(() => {
+    if (locked) map.panTo([locked.lat, locked.lon], { animate: false });
+  }, [map, locked?.lat, locked?.lon]);
 
   return vessels.map((vessel, i) => {
     const color = colors.get(vessel.vessel) ?? "#0284c7";

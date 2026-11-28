@@ -6,10 +6,10 @@
 
 **Blocked by:** 12, 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] HUD แสดง `VesselName`, เวลา (UTC+7), speed (kn), heading (°), Lat/Lon และ Current Zone (ชื่อ polygon หรือ `At Sea`)
-- [ ] ตัวเลขใช้ `tabular-nums` ไม่ขยับระหว่างเล่น, heading ที่ว่างแสดง `N/A`
-- [ ] เส้นในช่วง interval เด่น ส่วนที่เหลือของวันจางมาก (ทำใน ticket 12 แล้ว ให้ตรวจร่วมกับหลายเรือ)
-- [ ] ปุ่ม Auto-Follow ล็อกกล้องกับเรือที่เลือกทีละลำ
-- [ ] เล่นหลายลำพร้อมกันแล้วยังลื่น
+- [x] HUD แสดง `VesselName`, เวลา (UTC+7), speed (kn), heading (°), Lat/Lon และ Current Zone (ชื่อ polygon หรือ `At Sea`)
+- [x] ตัวเลขใช้ `tabular-nums` ไม่ขยับระหว่างเล่น, heading ที่ว่างแสดง `N/A`
+- [x] เส้นในช่วง interval เด่น ส่วนที่เหลือของวันจางมาก (ทำใน ticket 12 แล้ว ให้ตรวจร่วมกับหลายเรือ)
+- [x] ปุ่ม Auto-Follow ล็อกกล้องกับเรือที่เลือกทีละลำ
+- [x] เล่นหลายลำพร้อมกันแล้วยังลื่น
