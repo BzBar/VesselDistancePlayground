@@ -3,7 +3,7 @@
 import hmac
 from pathlib import Path
 
-from fastapi import Body, Depends, FastAPI, Header, HTTPException
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import Base64Bytes, BaseModel
@@ -11,7 +11,7 @@ from shapely import force_2d
 from shapely.geometry import shape
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import db, shapefiles, telemetry
+from . import db, export, shapefiles, telemetry
 from .overlaps import find_overlaps
 from .config import load_config, user_data_dir
 
@@ -138,6 +138,22 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     @app.put("/api/locations/{location_id}", dependencies=[Depends(require_admin)])
     def update_location(location_id: int, body: LocationBody) -> dict:
         return store(body, location_id)
+
+    @app.delete("/api/locations/{location_id}", status_code=204, dependencies=[Depends(require_admin)])
+    def delete_location(location_id: int) -> None:
+        if not db.delete_location(db_path, location_id):
+            raise HTTPException(404, "This location no longer exists.")
+
+    def download(content: bytes, media_type: str, filename: str) -> Response:
+        return Response(content, media_type=media_type, headers={"content-disposition": f'attachment; filename="{filename}"'})
+
+    @app.get("/api/export/locations.csv")
+    def export_locations_csv() -> Response:
+        return download(export.locations_csv(db.list_locations(db_path)), "text/csv; charset=utf-8", "locations.csv")
+
+    @app.get("/api/export/locations.geojson")
+    def export_locations_geojson() -> Response:
+        return download(export.locations_geojson(db.list_locations(db_path)), "application/geo+json", "locations.geojson")
 
     @app.get("/api/overlaps")
     def overlaps() -> list[dict]:

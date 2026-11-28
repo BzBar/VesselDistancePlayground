@@ -6,11 +6,13 @@ import {
   fetchAdmin,
   fetchLocations,
   fetchOverlaps,
+  deleteLocation,
   importShapefile,
   saveLocation,
   SERVER_DOWN,
   type Geometry,
   type Location,
+  type LocationInput,
   type Overlap,
   type ShapefileReport,
 } from "./api";
@@ -41,7 +43,8 @@ export function useLocations() {
   useEffect(() => {
     reload();
     fetchAdmin().then(
-      (admin) => setUnlocked(admin.unlocked),
+      // Only ever unlocks, so a late reply cannot undo a passphrase just entered.
+      (admin) => admin.unlocked && setUnlocked(true),
       () => {}, // the health check already reports a dead server
     );
   }, [reload]);
@@ -93,7 +96,34 @@ export function useLocations() {
     }
   }
 
+  const message = (error: unknown) => (error instanceof Error ? error.message : "The change was not saved.");
+
+  /** Attribute edits from the Coordinate Sheet. */
+  async function update(id: number, input: LocationInput): Promise<boolean> {
+    try {
+      await saveLocation(input, id);
+      await reload();
+      return true;
+    } catch (error) {
+      toast("error", message(error));
+      return false;
+    }
+  }
+
+  async function remove(location: Location) {
+    if (!window.confirm(`Delete location ${location.name_cal}? This cannot be undone.`)) return;
+    try {
+      if (draft?.id === location.id) stopEditing();
+      await deleteLocation(location.id);
+      toast("success", `Deleted ${location.name_cal}.`);
+    } catch (error) {
+      toast("error", message(error));
+    }
+    await reload();
+  }
+
   return {
+    update, remove,
     locations, overlaps, unlocked, setUnlocked, report, focus, importFiles, reload,
     drawing, draft, setDraft, startDrawing, drawn, edit, reshaped, stopEditing, save,
   };

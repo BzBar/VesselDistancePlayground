@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/07-coordinate-sheet.md`
+**Next:** `tickets/08-spatial-tagging-and-visits.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -36,7 +36,12 @@
   - ตรวจแล้ว: pytest 85, vitest 17; Chrome วาด Rectangle/Circle (64 จุด)/Polygon, เห็นส่วนซ้อนสีแดง, ลาก vertex แล้วบันทึก; ticket 05 hover ตรวจซ้ำผ่าน
   - การเพิ่ม/ลบ vertex เป็นความสามารถของ Geoman ยังไม่ได้ทดสอบอัตโนมัติ
   - สถานะ "มีการซ้อน" คำนวณสดจาก `find_overlaps` ไม่ได้เก็บลงฐานข้อมูล; เปลี่ยนแท็บแล้วรูปที่ยังไม่บันทึกถูกทิ้ง
-- [ ] 07 Coordinate Sheet และ export
+- [x] 07 Coordinate Sheet และ export
+  - ไฟล์: `backend/app/export.py`, `DELETE /api/locations/{id}`, `/api/export/locations.csv|geojson`; `CoordinateSheet.tsx`
+  - ตรวจแล้ว: pytest 87, vitest 18; Chrome เปิดตารางและอ่าน CSV (มี BOM สำหรับ Excel); ยังไม่ได้เปิดใน Excel จริง
+  - CSV: ค่าที่ขึ้นต้นด้วย = + - @ เติม apostrophe กัน formula injection
+  - แก้ race ระหว่างทำ: คำตอบ /api/admin ที่มาช้าเคยทำให้กลับเป็นล็อกหลังปลดล็อกแล้ว
+  - ปุ่มดาวน์โหลดต้องตรวจอีกครั้งใน pywebview (ticket 14)
 - [ ] 08 Spatial tagging และลำดับ visit
 
 ## Slice 3: คำนวณและสรุปผล

@@ -6,10 +6,10 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] คอลัมน์ `LocationName`, `LocationType`, `Name for calculating`, `Latitude`, `Longitude` (centroid)
-- [ ] ค้นหาได้
-- [ ] แก้ attribute ในตารางได้ โดยตรวจ `Name_Cal` ซ้ำ ส่วน Latitude/Longitude แก้ไม่ได้
-- [ ] ลบแถวมีการยืนยัน
-- [ ] Export CSV และ GeoJSON ภาษาไทยเปิดใน Excel ได้ไม่เพี้ยน
+- [x] คอลัมน์ `LocationName`, `LocationType`, `Name for calculating`, `Latitude`, `Longitude` (centroid)
+- [x] ค้นหาได้
+- [x] แก้ attribute ในตารางได้ โดยตรวจ `Name_Cal` ซ้ำ ส่วน Latitude/Longitude แก้ไม่ได้
+- [x] ลบแถวมีการยืนยัน
+- [x] Export CSV และ GeoJSON ภาษาไทยเปิดใน Excel ได้ไม่เพี้ยน

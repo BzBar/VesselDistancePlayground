@@ -1,4 +1,4 @@
-import { Circle, Pencil, Pentagon, Square, Upload } from "lucide-react";
+import { Circle, Pencil, Pentagon, Square, Table, Upload } from "lucide-react";
 import { useState } from "react";
 
 import type { useLocations } from "../lib/useLocations";
@@ -11,9 +11,9 @@ const SHAPES = [
   ["Polygon", Pentagon],
 ] as const;
 
-type Props = PanelProps & { spatial: ReturnType<typeof useLocations> };
+type Props = PanelProps & { spatial: ReturnType<typeof useLocations>; onSheet: () => void };
 
-export default function AdminPanel({ open, onToggle, spatial }: Props) {
+export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) {
   const { locations, overlaps, report, drawing, draft, importFiles: onFiles } = spatial;
   const [busy, setBusy] = useState(false);
 
@@ -97,6 +97,9 @@ export default function AdminPanel({ open, onToggle, spatial }: Props) {
         <h2 className="mb-2 text-sm font-semibold">
           Locations (<span className="tabular-nums">{locations.length}</span>)
         </h2>
+        <button onClick={onSheet} className="mb-2 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 py-1.5 text-xs font-semibold">
+          <Table size={14} aria-hidden /> Coordinate Sheet
+        </button>
         <ul aria-label="Locations" className="max-h-60 space-y-1 overflow-y-auto text-xs">
           {locations.map((location) => (
             <li key={location.id} className="flex items-center justify-between gap-2 rounded-md bg-slate-100 px-2 py-1">
