@@ -29,9 +29,12 @@ interface Props extends PanelProps {
   blocked: string; // why calculation is unavailable, or empty
   calculating: boolean;
   onCalculate: () => void;
+  canPlay: boolean;
+  playing: boolean; // the playback dock is open
+  onPlayback: () => void;
 }
 
-export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport, children, mode, onMode, blocked, calculating, onCalculate }: Props) {
+export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport, children, mode, onMode, blocked, calculating, onCalculate, canPlay, playing, onPlayback }: Props) {
 
   function take(list: FileList | null) {
     if (list?.length && !importing) onFiles([...list]);
@@ -115,8 +118,13 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
                 </button>
               </span>
               {blocked && <p className="text-xs text-slate-500">{blocked}</p>}
-              <span className="block" title="Import telemetry data to enable playback">
-                <button disabled className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 py-2 text-sm font-semibold opacity-50">
+              <span className="block" title={canPlay ? "" : "Import telemetry data to enable playback"}>
+                <button
+                  onClick={onPlayback}
+                  disabled={!canPlay}
+                  aria-pressed={playing}
+                  className={`flex w-full items-center justify-center gap-2 rounded-lg border py-2 text-sm font-semibold disabled:opacity-50 ${playing ? "border-action bg-action/10 text-action" : "border-slate-300"}`}
+                >
                   <Play size={16} aria-hidden /> Playback Mode
                 </button>
               </span>

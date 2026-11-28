@@ -39,7 +39,9 @@
 
 ### Playback และ ingestion
 - Playback เลือกดูทีละวัน timeline 00:00-23:59 (UTC+7) มีปุ่มวันก่อน/ถัดไป (แทน timeline รวมทั้งช่วงใน spec)
-- 1x = 1 ชม. ของข้อมูลต่อวินาที, 5x/10x/60x คูณตามสัดส่วน
+- Time slide panel มี **interval** (ค่าเริ่มต้น 1 ชม. ปรับเพิ่มลดได้) จุดบน slider คือเวลาปัจจุบัน `t`
+- แผนที่วาดเส้นช่วง `[t - interval, t]` กับไอคอนเรือที่ `t` ส่วนเส้นที่เหลือของวันนั้นจางมาก (แทน progressive trail ใน spec)
+- ปุ่ม speed แยกจาก interval: 1x = ข้อมูล 10 นาทีต่อวินาที, มี 1x/5x/10x/60x (ยืนยัน 2026-11-29 แทน 1x = 1 ชม./วินาที)
 - `Time` รับ `YYYY-MM-DD HH:mm[:ss]` และ `DD/MM/YYYY HH:mm[:ss]` ปี ค.ศ.
 - Delimiter: comma, tab, semicolon และ encoding: UTF-8 หรือ cp874
 - ค่าเวลาที่มี offset แปลงเป็น UTC+7
@@ -71,4 +73,3 @@
 - ไม่กรอง jitter จุดแกว่งที่ขอบ Port/LQ จะสร้าง route สั้น ๆ จำนวนมาก
 - จุดที่ใกล้ centroid ที่สุดไม่ได้อยู่ที่ centroid พอดี deviation จึงติดลบเล็กน้อยได้
 - Polygon รูปเว้าอาจมี centroid อยู่นอกพื้นที่
-- ที่ 60x ข้อมูลหนึ่งวันเล่นจบใน 0.4 วินาที ควรทบทวนตัวเลือกความเร็วตอนทำ ticket 12

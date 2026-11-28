@@ -3,13 +3,17 @@ import { Ship } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 
+import PlaybackDock, { type DayRange } from "../components/PlaybackDock";
+import PlaybackLayer from "../components/PlaybackLayer";
 import PolygonLayer from "../components/PolygonLayer";
 import RouteLayer from "../components/RouteLayer";
 import ShapeEditor, { type Draft, type DrawShape } from "../components/ShapeEditor";
 import { useToast } from "../components/Toasts";
 import type { Geometry, Location, Overlap, Route, View } from "../lib/api";
 import { BASEMAPS, type Basemap } from "../lib/basemaps";
+import type { Clock } from "../lib/clock";
 import { toLatLngs } from "../lib/geometry";
+import type { VesselDay } from "../lib/playback";
 
 const GULF_OF_THAILAND: [number, number] = [9.0, 101.0];
 const STORAGE_KEY = "vdp.basemap";
@@ -82,7 +86,15 @@ function CursorReadout() {
   );
 }
 
+export interface PlaybackProps {
+  clock: Clock;
+  vessels: VesselDay[];
+  range: DayRange;
+  onClose: () => void;
+}
+
 interface Props {
+  playback: PlaybackProps | null;
   routes: Route[]; // every dataset line, used to fit the map
   shown: Route[]; // lines to draw after filtering
   colors: Map<string, string>;
@@ -99,7 +111,7 @@ interface Props {
 }
 
 export default function MapView(props: Props) {
-  const { routes, shown, colors, dataKey, onView, locations, focus, onboarding, overlaps, draft } = props;
+  const { playback, routes, shown, colors, dataKey, onView, locations, focus, onboarding, overlaps, draft } = props;
   const [basemapId, setBasemapId] = useState(savedBasemap);
   const toast = useToast();
   const basemap = BASEMAPS.find((b) => b.id === basemapId)!;
@@ -137,14 +149,20 @@ export default function MapView(props: Props) {
         <ZoomControl position="bottomright" />
         <ScaleControl position="bottomleft" imperial={false} />
         <ResizeWatcher />
-        <CursorReadout />
+        {!playback && <CursorReadout />}
         {/* The location being edited is drawn by the editor instead. */}
         <PolygonLayer locations={locations.filter((l) => l.id !== draft?.id)} overlaps={overlaps} />
         <ShapeEditor drawing={props.drawing} draft={draft} onDrawn={props.onDrawn} onReshaped={props.onReshaped} />
         <FocusLocations locations={focus} />
         <ViewSync routes={routes} dataKey={dataKey} onView={onView} />
-        <RouteLayer routes={shown} colors={colors} />
+        {playback ? (
+          <PlaybackLayer clock={playback.clock} vessels={playback.vessels} colors={colors} />
+        ) : (
+          <RouteLayer routes={shown} colors={colors} />
+        )}
       </MapContainer>
+
+      {playback && <PlaybackDock clock={playback.clock} range={playback.range} onClose={playback.onClose} />}
 
       <div role="radiogroup" aria-label="Basemap" className="glass absolute top-3 right-3 z-[1000] flex gap-1 p-1">
         {BASEMAPS.map((b) => (

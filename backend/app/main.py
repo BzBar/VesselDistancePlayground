@@ -2,9 +2,10 @@
 
 import hmac
 import time
+from datetime import date, datetime
 from pathlib import Path
 
-from fastapi import Body, Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import Base64Bytes, BaseModel
@@ -240,6 +241,12 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
         if route is None:
             raise HTTPException(404, "This route is not in the last calculation.")
         return db.route_line(db_path, route, zoom)
+
+    @app.get("/api/playback")
+    def playback(day: date, vessel: list[str] = Query([])) -> list[dict]:
+        """One UTC+7 day of positions for the chosen vessels."""
+        start = int(datetime(day.year, day.month, day.day, tzinfo=telemetry.LOCAL).timestamp())
+        return db.playback(db_path, vessel, start, start + 86400)
 
     @app.get("/api/routes")
     def routes(

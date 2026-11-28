@@ -3,9 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { ToastProvider } from "./components/Toasts";
+import type { PlaybackProps } from "./views/MapView";
 
-// Leaflet needs real layout; the map itself is checked in the browser.
-vi.mock("./views/MapView", () => ({ default: () => <div>map</div> }));
+// Leaflet needs real layout; the map itself is checked in the browser. The playback dock is real.
+vi.mock("./views/MapView", async () => {
+  const { default: Dock } = await import("./components/PlaybackDock");
+  return {
+    default: ({ playback }: { playback: PlaybackProps | null }) => (
+      <div>map{playback && <Dock clock={playback.clock} range={playback.range} onClose={playback.onClose} />}</div>
+    ),
+  };
+});
 // Charts need a real canvas; they are checked in the browser.
 vi.mock("./components/DistanceChart", () => ({ default: ({ title }: { title: string }) => <figure>{title}</figure> }));
 
@@ -50,6 +58,7 @@ function healthy(url: string, init?: RequestInit) {
   if (url.startsWith("/api/routes")) return reply([]);
   if (url === "/api/locations") return reply(shapesImported ? [location] : []);
   if (url === "/api/admin") return reply({ unlocked: false });
+  if (url.startsWith("/api/playback")) return reply([]);
   if (url === "/api/results") return reply(results);
   if (url === "/api/calculate") {
     results = { ...calculated, mode: JSON.parse(init!.body as string).mode };
@@ -329,5 +338,35 @@ describe("app shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Calculate again" }));
     await vi.waitFor(() => expect(screen.queryByText("Stale")).toBeNull());
     expect(screen.getByRole("heading", { name: /LQ-LQ results/ })).toBeTruthy(); // same mode as before
+  });
+
+  it("opens daily playback for the visible vessels", async () => {
+    imported = true;
+    renderApp();
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: /Playback Mode/ });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+
+    const dock = within(screen.getByRole("region", { name: "Playback" }));
+    const day = dock.getByLabelText<HTMLInputElement>("Playback day");
+    const time = () => dock.getByLabelText("Playback time").textContent;
+    expect([day.value, day.min, day.max, time()]).toEqual(["2026-10-01", "2026-10-01", "2026-10-03", "06:00:00"]);
+    expect(dock.getByRole<HTMLButtonElement>("button", { name: "Previous day" }).disabled).toBe(true);
+    expect(dock.getByLabelText<HTMLSelectElement>("Interval").value).toBe("3600");
+    expect(dock.getByRole("radio", { name: "1x" }).getAttribute("aria-checked")).toBe("true");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/playback?day=2026-10-01&vessel=MV+A"));
+
+    fireEvent.click(dock.getByRole("button", { name: "Next day" }));
+    expect([day.value, time()]).toEqual(["2026-10-02", "06:00:00"]);
+    fireEvent.change(dock.getByRole("slider"), { target: { value: String(13 * 3600 + 90) } });
+    expect(time()).toBe("13:01:30");
+    fireEvent.click(dock.getByRole("button", { name: "Play" }));
+    await vi.waitFor(() => expect(time()! > "13:01:30").toBe(true));
+    fireEvent.click(dock.getByRole("button", { name: "Pause" }));
+
+    // Hiding every vessel leaves nothing to play.
+    fireEvent.click(screen.getByRole("checkbox", { name: "MV A" }));
+    expect(screen.queryByRole("region", { name: "Playback" })).toBeNull();
+    expect(button.disabled).toBe(true);
   });
 });
