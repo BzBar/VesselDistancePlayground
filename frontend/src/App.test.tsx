@@ -15,13 +15,22 @@ const renderApp = () =>
   );
 
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
-const dataset = { id: 1, vessel: "MV A", month: "2026-10", points: 92 };
+const dataset = {
+  id: 1, vessel: "MV A", month: "2026-10", rows_read: 94, points: 92, retained: 91, duplicates: 1, conflicts: 0,
+  bad_coords: 1, bad_time: 0, spikes: 1, spikes_reported: 1, spikes_implied: 0, gaps: 0, longest_gap: 0,
+  start_ts: 1790809200, end_ts: 1790971200,
+};
 let imported = false;
+let excludeSpikes = true;
 
 function healthy(url: string, init?: RequestInit) {
   if (url === "/api/health") return reply({ status: "ok", schema_version: 2 });
   if (url === "/api/datasets") return reply(imported ? [dataset] : []);
   if (url === "/api/routes") return reply([]);
+  if (url === "/api/settings") {
+    if (init?.method === "PUT") excludeSpikes = JSON.parse(init.body as string).exclude_spikes;
+    return reply({ exclude_spikes: excludeSpikes });
+  }
   if (init?.method === "POST" && url.endsWith("overwrite=false")) {
     return reply({ detail: { vessel: "MV A", month: "2026-10" } }, 409);
   }
@@ -34,6 +43,7 @@ const chooseFile = (name: string) =>
 
 beforeEach(() => {
   imported = false;
+  excludeSpikes = true;
   vi.stubGlobal("fetch", vi.fn(healthy));
 });
 
@@ -96,8 +106,8 @@ describe("app shell", () => {
     vi.stubGlobal("confirm", vi.fn(() => true));
     renderApp();
     chooseFile("a.CSV");
-    expect(await screen.findByText(/Imported MV A 2026-10: 92 points/)).toBeTruthy();
-    expect(screen.getByRole("list", { name: "Imported data" }).textContent).toContain("92 pts");
+    expect(await screen.findByText(/Imported MV A 2026-10: 91 points/)).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Imported data" }).textContent).toContain("91 pts");
   });
 
   it("refuses other file types without uploading", async () => {
@@ -105,5 +115,24 @@ describe("app shell", () => {
     chooseFile("a.xlsx");
     expect(await screen.findByText(/only .csv and .txt/)).toBeTruthy();
     expect(imported).toBe(false);
+  });
+
+  it("opens the quality report after import, closes it and reopens it", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    renderApp();
+    chooseFile("a.csv");
+    const report = await screen.findByRole("dialog", { name: "Data Quality Report" });
+    expect(report.textContent).toContain("91 of 94 rows kept");
+    expect(report.textContent).toContain("01/10/2026, 06:00");
+    fireEvent.click(screen.getByRole("button", { name: "Close report" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByTitle("Show Data Quality Report"));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    const toggle = screen.getByRole<HTMLInputElement>("checkbox", { name: /Exclude flagged spikes/ });
+    expect(toggle.checked).toBe(true);
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(toggle.checked).toBe(false));
+    expect(excludeSpikes).toBe(false);
   });
 });

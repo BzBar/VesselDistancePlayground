@@ -6,6 +6,8 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from .quality import flag_spikes, signal_gaps
+
 LOCAL = timezone(timedelta(hours=7))  # Asia/Bangkok, no daylight saving
 COLUMNS = ("VesselName", "Time", "Latitude", "Longitude", "Speed", "Heading")
 DAY_FIRST = ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M")
@@ -34,6 +36,9 @@ class Telemetry:
     bad_coords: int
     duplicates: int
     conflicts: int  # duplicates whose position differed from the kept row
+    spikes: list[int]  # quality bit flags, parallel to points
+    gaps: int
+    longest_gap: int  # seconds
 
 
 def parse_time(text: str) -> datetime | None:
@@ -144,5 +149,7 @@ def parse(data: bytes) -> Telemetry:
         duplicates += 1
         conflicts += (point.lat, point.lon) != (kept.lat, kept.lon)
 
+    times = [p.ts for p in points]
+    spikes = flag_spikes(times, [p.lat for p in points], [p.lon for p in points], [p.speed for p in points])
     return Telemetry(next(iter(vessels.values())), months.pop(), points,
-                     rows_read, bad_time, bad_coords, duplicates, conflicts)
+                     rows_read, bad_time, bad_coords, duplicates, conflicts, spikes, *signal_gaps(times))

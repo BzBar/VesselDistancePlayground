@@ -2,6 +2,7 @@ import { Calculator, ChevronLeft, ChevronRight, Play, Upload } from "lucide-reac
 import { useState, type ReactNode } from "react";
 
 import type { Dataset } from "../lib/api";
+import { healthLevel, LEVEL_STYLE } from "../lib/health";
 
 const MODES = ["Month", "Port-Port", "LQ-LQ"] as const;
 
@@ -23,9 +24,10 @@ interface Props {
   datasets: Dataset[];
   importing: boolean;
   onFiles: (files: File[]) => void;
+  onReport: (id: number) => void;
 }
 
-export default function LeftPanel({ open, onToggle, datasets, importing, onFiles }: Props) {
+export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport }: Props) {
   const [mode, setMode] = useState<(typeof MODES)[number]>("Month");
 
   function take(list: FileList | null) {
@@ -62,11 +64,20 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
             {datasets.length > 0 && (
               <ul aria-label="Imported data" className="mt-2 max-h-48 space-y-1 overflow-y-auto text-xs">
                 {datasets.map((d) => (
-                  <li key={d.id} className="flex justify-between gap-2 rounded-md bg-slate-100 px-2 py-1">
-                    <span className="truncate">
-                      {d.vessel} <span className="font-mono tabular-nums">{d.month}</span>
-                    </span>
-                    <span className="shrink-0 font-mono tabular-nums">{d.points.toLocaleString("en-US")} pts</span>
+                  <li key={d.id}>
+                    <button
+                      onClick={() => onReport(d.id)}
+                      title="Show Data Quality Report"
+                      className="flex w-full items-center gap-2 rounded-md bg-slate-100 px-2 py-1 text-left hover:bg-slate-200"
+                    >
+                      <span className="flex-1 truncate">
+                        {d.vessel} <span className="font-mono tabular-nums">{d.month}</span>
+                      </span>
+                      <span className="shrink-0 font-mono tabular-nums">{d.retained.toLocaleString("en-US")} pts</span>
+                      <span className={`shrink-0 rounded-full px-1.5 font-semibold ${LEVEL_STYLE[healthLevel(d)].badge}`}>
+                        {LEVEL_STYLE[healthLevel(d)].label}
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>

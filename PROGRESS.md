@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/03-data-quality-report.md`
+**Next:** `tickets/04-filters-and-large-data.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -13,7 +13,11 @@
   - ตรวจแล้ว: pytest 47, vitest 8; Chrome headless import mockup (92 จุด), ยกเลิกการเขียนทับ, ข้อมูลอยู่หลัง reload
   - ตัดสินระหว่างทำ: แถวที่เวลาอ่านไม่ได้ตัดทิ้งและนับแยก (`bad_time`); Speed/Heading ที่อ่านไม่ได้เก็บเป็น null; ปี พ.ศ. ถือว่าอ่านไม่ได้; ชื่อเรือไม่สนตัวพิมพ์เล็กใหญ่
   - modal เขียนทับใช้ `window.confirm`; ยังไม่ได้ทดสอบการลากวางด้วยเมาส์จริง (ทดสอบผ่านช่องเลือกไฟล์ซึ่งใช้โค้ดเดียวกัน)
-- [ ] 03 Data Quality Report
+- [x] 03 Data Quality Report
+  - ไฟล์: `backend/app/quality.py`, `geo.py`, migration 3, `/api/settings`; `frontend/src/components/QualityReport.tsx`, `lib/health.ts`
+  - ตรวจแล้ว: pytest 62, vitest 9; Chrome กับ mockup ได้ 91 แถว และ 92 เมื่อปิด toggle
+  - ตัดสินระหว่างทำ: badge Poor เมื่อแถวถูกตัดเกิน 5%, Check เมื่อมีปัญหาใด ๆ; จุดเริ่มเสีย = ช่วงหัวไฟล์ที่สั้นกว่าช่วงถัดไป
+  - ข้อมูลที่ import ก่อน migration 3 ไม่มีธง spike ต้อง import ใหม่; สัดส่วน At Sea ทำใน ticket 08
 - [ ] 04 Filter เรือ/วันที่ และรองรับข้อมูลใหญ่
 
 ## Slice 2: ข้อมูล polygon

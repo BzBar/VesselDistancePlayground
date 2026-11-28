@@ -136,6 +136,7 @@ def test_failed_overwrite_keeps_old_rows(tmp_path):
     db.save_dataset(path, parse(csv_bytes(row())), overwrite=False)
     broken = parse(csv_bytes(row()))
     broken.points.append(broken.points[0])  # violates the primary key mid-insert
+    broken.spikes.append(0)
 
     with pytest.raises(Exception):
         db.save_dataset(path, broken, overwrite=True)
