@@ -1,5 +1,5 @@
 import { Anchor } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import AdminPanel from "./components/AdminPanel";
 import CoordinateSheet from "./components/CoordinateSheet";
@@ -34,6 +34,8 @@ export default function App() {
   const telemetry = useTelemetry();
   const spatial = useLocations();
   const [sheetOpen, setSheetOpen] = useState(false);
+  // A new value whenever polygons, data or settings have been reloaded.
+  const spatialInputs = useMemo(() => ({}), [spatial.locations, telemetry.datasets]);
   const [filters, setFilters] = useState(NO_FILTERS);
   const colors = vesselColors(telemetry.datasets.map((d) => d.vessel));
   const dataKey = telemetry.datasets.map((d) => d.id).sort().join();
@@ -134,6 +136,7 @@ export default function App() {
               excludeSpikes={telemetry.excludeSpikes}
               onExcludeSpikes={telemetry.changeExcludeSpikes}
               onClose={() => telemetry.setReportId(null)}
+              changes={spatialInputs}
             />
           )}
         </div>

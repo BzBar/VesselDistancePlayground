@@ -35,6 +35,9 @@ function healthy(url: string, init?: RequestInit) {
   if (url.startsWith("/api/routes")) return reply([]);
   if (url === "/api/locations") return reply(shapesImported ? [location] : []);
   if (url === "/api/admin") return reply({ unlocked: false });
+  if (url === "/api/datasets/1/spatial") {
+    return reply({ points: 91, inside: 15, visits: [{ name_cal: "PORT_SKL", loc_type: "Port", points: 4, start_ts: 1790809200, end_ts: 1790809200 }] });
+  }
   if (url === "/api/overlaps") return reply(shapesImported ? [{ ids: [1, 2], names: ["P", "Q"], geometry: location.geometry }] : []);
   if (url === "/api/locations/1" && init?.method === "DELETE") {
     shapesImported = false;
@@ -149,6 +152,10 @@ describe("app shell", () => {
     const report = await screen.findByRole("dialog", { name: "Data Quality Report" });
     expect(report.textContent).toContain("91 of 94 rows kept");
     expect(report.textContent).toContain("01/10/2026, 06:00");
+    expect((await screen.findByRole("progressbar")).getAttribute("aria-valuenow")).toBe("16");
+    expect(report.textContent).toContain("16.5% inside");
+    expect(report.textContent).toContain("83.5% At Sea");
+    expect(screen.getByRole("list", { name: "Visit sequence" }).textContent).toContain("PORT_SKL");
     fireEvent.click(screen.getByRole("button", { name: "Close report" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByTitle("Show Data Quality Report"));

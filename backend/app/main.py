@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db, export, shapefiles, telemetry
 from .overlaps import find_overlaps
+from .spatial import AT_SEA, tag_points, visits
 from .config import load_config, user_data_dir
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -172,6 +173,29 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     @app.get("/api/datasets")
     def datasets() -> list[dict]:
         return db.list_datasets(db_path)
+
+    @app.get("/api/datasets/{dataset_id}/spatial")
+    def spatial(dataset_id: int) -> dict:
+        columns = db.track(db_path, dataset_id)
+        if columns is None:
+            raise HTTPException(404, "This data no longer exists.")
+        ts, lats, lons = columns
+        locations = db.list_locations(db_path)
+        tags = tag_points(lats, lons, [l["geometry"] for l in locations])
+        return {
+            "points": len(ts),
+            "inside": int((tags != AT_SEA).sum()),
+            "visits": [
+                {
+                    "name_cal": locations[v.location]["name_cal"],
+                    "loc_type": locations[v.location]["loc_type"],
+                    "points": v.last - v.first + 1,
+                    "start_ts": ts[v.first],
+                    "end_ts": ts[v.last],
+                }
+                for v in visits(tags)
+            ],
+        }
 
     @app.get("/api/routes")
     def routes(

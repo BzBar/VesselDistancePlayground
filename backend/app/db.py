@@ -258,3 +258,15 @@ def save_location(path: Path, location: Location, location_id: int | None = None
 def delete_location(path: Path, location_id: int) -> bool:
     with connect(path) as connection:
         return connection.execute("DELETE FROM locations WHERE id = ?", (location_id,)).rowcount > 0
+
+
+def track(path: Path, dataset_id: int) -> tuple[list[int], list[float], list[float]] | None:
+    """(ts, lat, lon) columns used for calculation, or None if the dataset does not exist."""
+    with connect(path) as connection:
+        if not connection.execute("SELECT 1 FROM datasets WHERE id = ?", (dataset_id,)).fetchone():
+            return None
+        keep = "AND spike = 0" if exclude_spikes(connection) else ""
+        rows = connection.execute(
+            f"SELECT ts, lat, lon FROM points WHERE dataset_id = ? {keep} ORDER BY ts", (dataset_id,)
+        ).fetchall()
+    return tuple(map(list, zip(*rows))) if rows else ([], [], [])

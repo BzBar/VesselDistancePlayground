@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from app import db  # noqa: E402
 from app.config import user_data_dir  # noqa: E402
+from app.spatial import tag_points, visits  # noqa: E402
 from app.telemetry import parse  # noqa: E402
 
 VESSELS, MONTHS, MINUTES = 20, 12, 5
@@ -54,6 +55,15 @@ def main() -> None:
     timed(f"import {len(files)} files", lambda: [db.save_dataset(path, parse(f), False) for f in files])
     total = sum(d["points"] for d in timed("list datasets", lambda: db.list_datasets(path)))
     print(f"points stored: {total:,}")
+    squares = [
+        {"type": "Polygon", "coordinates": [[[x, y], [x + 0.1, y], [x + 0.1, y + 0.1], [x, y + 0.1], [x, y]]]}
+        for x in [99.2 + i * 0.3 for i in range(20)]
+        for y in [6.2 + j * 0.65 for j in range(10)]
+    ]
+    ids = [d["id"] for d in db.list_datasets(path)]
+    found = timed(f"tag and visit all points, {len(squares)} polygons", lambda: sum(
+        len(visits(tag_points(lats, lons, squares))) for _, lats, lons in (db.track(path, i) for i in ids)))
+    print(f"  visits: {found:,}")
     for zoom in (6, 9, 12, 14):
         # The app clips to the (padded) view from zoom 10; this is a 1366 px window over the busiest area.
         half = 1366 * 360 / (256 * 2**zoom)
