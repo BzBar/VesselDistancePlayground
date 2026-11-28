@@ -9,6 +9,16 @@ export interface Dataset {
   month: string;
   rows_read: number;
   points: number;
+  retained: number;
+  duplicates: number;
+  conflicts: number;
+  bad_coords: number;
+  bad_time: number;
+  spikes: number;
+  spikes_reported: number;
+  spikes_implied: number;
+  gaps: number;
+  longest_gap: number;
   start_ts: number;
   end_ts: number;
 }
@@ -31,6 +41,17 @@ async function getJson<T>(url: string): Promise<T> {
 export const fetchHealth = () => getJson<Health>("/api/health");
 export const fetchDatasets = () => getJson<Dataset[]>("/api/datasets");
 export const fetchRoutes = () => getJson<Route[]>("/api/routes");
+
+export const fetchSettings = () => getJson<{ exclude_spikes: boolean }>("/api/settings");
+
+export async function saveExcludeSpikes(value: boolean): Promise<void> {
+  const response = await fetch("/api/settings", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ exclude_spikes: value }),
+  });
+  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+}
 
 export type ImportResult =
   | { status: "imported"; dataset: Dataset }

@@ -4,12 +4,17 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, Header, HTTPException
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db, telemetry
 from .config import load_config, user_data_dir
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+class Settings(BaseModel):
+    exclude_spikes: bool
 
 
 def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -> FastAPI:
@@ -45,6 +50,15 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
         except db.DatasetExists as error:
             raise HTTPException(409, {"vessel": error.vessel, "month": error.month}) from error
         return db.list_datasets(db_path, dataset_id)[0]
+
+    @app.get("/api/settings")
+    def settings() -> Settings:
+        return Settings(**db.get_settings(db_path))
+
+    @app.put("/api/settings")
+    def update_settings(new: Settings) -> Settings:
+        db.set_exclude_spikes(db_path, new.exclude_spikes)
+        return new
 
     @app.get("/api/datasets")
     def datasets() -> list[dict]:

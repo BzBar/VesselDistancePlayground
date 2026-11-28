@@ -1,5 +1,5 @@
 import { divIcon, latLngBounds } from "leaflet";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
 import type { Route } from "../lib/api";
@@ -14,8 +14,10 @@ const endIcon = (letter: "A" | "B", color: string) =>
     iconAnchor: letter === "A" ? [20, 12] : [4, 12],
   });
 
-export default function RouteLayer({ routes }: { routes: Route[] }) {
+export default function RouteLayer({ routes: all }: { routes: Route[] }) {
   const map = useMap();
+  // A dataset whose points are all excluded spikes has nothing to draw.
+  const routes = useMemo(() => all.filter((r) => r.coords.length > 0), [all]);
   const colors = vesselColors(routes.map((r) => r.vessel));
 
   // Show everything whenever the set of datasets changes.

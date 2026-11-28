@@ -2,6 +2,7 @@ import { Anchor } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import LeftPanel from "./components/LeftPanel";
+import QualityReport from "./components/QualityReport";
 import { useToast } from "./components/Toasts";
 import { fetchHealth, SERVER_DOWN } from "./lib/api";
 import { useTelemetry } from "./lib/useTelemetry";
@@ -24,7 +25,7 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [server, setServer] = useState<Server>("connecting");
   const toast = useToast();
-  const { datasets, routes, importing, importFiles } = useTelemetry();
+  const telemetry = useTelemetry();
 
   useEffect(() => {
     let cancelled = false;
@@ -86,11 +87,20 @@ export default function App() {
           <LeftPanel
             open={panelOpen}
             onToggle={() => setPanelOpen((open) => !open)}
-            datasets={datasets}
-            importing={importing}
-            onFiles={importFiles}
+            datasets={telemetry.datasets}
+            importing={telemetry.importing}
+            onFiles={telemetry.importFiles}
+            onReport={telemetry.setReportId}
           />
-          <MapView routes={routes} />
+          <MapView routes={telemetry.routes} />
+          {telemetry.report && (
+            <QualityReport
+              dataset={telemetry.report}
+              excludeSpikes={telemetry.excludeSpikes}
+              onExcludeSpikes={telemetry.changeExcludeSpikes}
+              onClose={() => telemetry.setReportId(null)}
+            />
+          )}
         </div>
         {tab === "Admin" && <AdminView />}
         {tab === "Summary" && <SummaryView />}
