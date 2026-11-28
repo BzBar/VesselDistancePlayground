@@ -68,12 +68,13 @@ def test_report_and_toggle_through_the_api(tmp_path):
                 "spikes_reported": 1, "spikes_implied": 0, "gaps": 0, "points": 92, "retained": 91}
     assert {key: report[key] for key in expected} == expected
     assert client.get("/api/settings").json() == {"exclude_spikes": True}
-    assert len(client.get("/api/routes").json()[0]["coords"]) == 91
+    spike = [8.5, 101.2]
+    assert spike not in client.get("/api/routes").json()[0]["lines"][0]
 
     assert client.put("/api/settings", json={"exclude_spikes": False}).status_code == 200
     assert client_for(tmp_path).get("/api/settings").json() == {"exclude_spikes": False}  # remembered
     assert client.get("/api/datasets").json()[0]["retained"] == 92
-    assert len(client.get("/api/routes").json()[0]["coords"]) == 92
+    assert spike in client.get("/api/routes").json()[0]["lines"][0]
 
 
 def test_dataset_made_only_of_spikes_has_an_empty_route(tmp_path):
@@ -81,7 +82,7 @@ def test_dataset_made_only_of_spikes_has_an_empty_route(tmp_path):
     upload(client, csv_bytes(row(speed="99")))
 
     assert client.get("/api/datasets").json()[0]["retained"] == 0
-    assert client.get("/api/routes").json()[0]["coords"] == []
+    assert client.get("/api/routes").json()[0]["lines"] == []
 
 
 def test_settings_cannot_be_changed_by_a_cross_site_form(tmp_path):

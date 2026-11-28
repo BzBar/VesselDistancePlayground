@@ -27,7 +27,16 @@ export interface Route {
   id: number;
   vessel: string;
   month: string;
-  coords: [number, number][];
+  lines: [number, number][][];
+  start: [number, number] | null;
+  end: [number, number] | null;
+  bounds: [[number, number], [number, number]] | null;
+}
+
+/** What the map shows. `bbox` (south, west, north, east) is only sent when zoomed in. */
+export interface View {
+  zoom: number;
+  bbox?: [number, number, number, number];
 }
 
 export const SERVER_DOWN = "Cannot reach the local server. Restart the application.";
@@ -40,7 +49,11 @@ async function getJson<T>(url: string): Promise<T> {
 
 export const fetchHealth = () => getJson<Health>("/api/health");
 export const fetchDatasets = () => getJson<Dataset[]>("/api/datasets");
-export const fetchRoutes = () => getJson<Route[]>("/api/routes");
+export function fetchRoutes({ zoom, bbox }: View) {
+  const query = new URLSearchParams({ zoom: String(zoom) });
+  bbox?.forEach((value, i) => query.set(["south", "west", "north", "east"][i], value.toFixed(5)));
+  return getJson<Route[]>(`/api/routes?${query}`);
+}
 
 export const fetchSettings = () => getJson<{ exclude_spikes: boolean }>("/api/settings");
 

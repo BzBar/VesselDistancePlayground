@@ -2,8 +2,11 @@
 
 import sqlite3
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterator
+
+import shapely
 
 from .telemetry import Telemetry
 
@@ -131,20 +134,54 @@ def save_dataset(path: Path, data: Telemetry, overwrite: bool) -> int:
         return dataset_id
 
 
-def routes(path: Path) -> list[dict]:
-    """Every dataset with its positions in time order, without excluded spikes."""
+# Lines stop gaining detail beyond this zoom (tolerance is then about 10 m).
+MAX_DETAIL_ZOOM = 14
+
+Bbox = tuple[float, float, float, float]  # south, west, north, east
+
+
+# Dataset ids are never reused (AUTOINCREMENT), so a cached line cannot go stale.
+@lru_cache(maxsize=2048)
+def _line(path: Path, dataset_id: int, excluded: bool, zoom: int):
+    """One dataset's line, simplified to about one screen pixel at this zoom.
+
+    Returns (geometry with x=lat and y=lon, start, end), or None without points."""
+    keep = "AND spike = 0" if excluded else ""
     with connect(path) as connection:
-        keep = "AND spike = 0" if exclude_spikes(connection) else ""
-        return [
-            {
-                "id": dataset_id,
-                "vessel": vessel,
-                "month": month,
-                "coords": connection.execute(
-                    f"SELECT lat, lon FROM points WHERE dataset_id = ? {keep} ORDER BY ts", (dataset_id,)
-                ).fetchall(),
-            }
-            for dataset_id, vessel, month in connection.execute(
-                "SELECT id, vessel, month FROM datasets ORDER BY vessel, month"
-            ).fetchall()
-        ]
+        coords = connection.execute(
+            f"SELECT lat, lon FROM points WHERE dataset_id = ? {keep} ORDER BY ts", (dataset_id,)
+        ).fetchall()
+    if not coords:
+        return None
+    # A single position is drawn as a zero-length line.
+    line = shapely.linestrings(coords if len(coords) > 1 else coords * 2)
+    degrees_per_pixel = 360 / (256 * 2**zoom)
+    line = shapely.simplify(line, degrees_per_pixel, preserve_topology=False)
+    return line, coords[0], coords[-1]
+
+
+def _parts(geometry, bbox: Bbox | None) -> list:
+    if bbox:
+        geometry = shapely.clip_by_rect(geometry, *bbox)
+    return [shapely.get_coordinates(p).tolist() for p in shapely.get_parts(geometry) if p.geom_type == "LineString" and not p.is_empty]
+
+
+def routes(path: Path, zoom: int = MAX_DETAIL_ZOOM, bbox: Bbox | None = None) -> list[dict]:
+    """Every dataset's line for display, without excluded spikes. Stored points are untouched.
+
+    With a bbox, `lines` holds only the pieces inside it; `bounds` always covers the whole line."""
+    zoom = min(max(zoom, 0), MAX_DETAIL_ZOOM)
+    with connect(path) as connection:
+        excluded = exclude_spikes(connection)
+        rows = connection.execute("SELECT id, vessel, month FROM datasets ORDER BY vessel, month").fetchall()
+    result = []
+    for dataset_id, vessel, month in rows:
+        route = {"id": dataset_id, "vessel": vessel, "month": month, "lines": [], "start": None, "end": None, "bounds": None}
+        cached = _line(path, dataset_id, excluded, zoom)
+        if cached:
+            geometry, route["start"], route["end"] = cached
+            south, west, north, east = geometry.bounds
+            route["bounds"] = [[south, west], [north, east]]
+            route["lines"] = _parts(geometry, bbox)
+        result.append(route)
+    return result

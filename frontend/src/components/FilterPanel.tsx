@@ -1,0 +1,61 @@
+import { useState } from "react";
+
+import { NO_FILTERS, type Filters } from "../lib/filters";
+
+interface Props {
+  colors: Map<string, string>; // one entry per vessel, in list order
+  filters: Filters;
+  onChange: (filters: Filters) => void;
+}
+
+const FIELD = "w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs";
+
+export default function FilterPanel({ colors, filters, onChange }: Props) {
+  const [search, setSearch] = useState("");
+  const vessels = [...colors.keys()];
+  const shown = vessels.filter((v) => v.toLowerCase().includes(search.trim().toLowerCase()));
+
+  function setHidden(names: string[], hide: boolean) {
+    const hidden = new Set(filters.hidden);
+    names.forEach((name) => (hide ? hidden.add(name) : hidden.delete(name)));
+    onChange({ ...filters, hidden });
+  }
+
+  return (
+    <fieldset className="mt-3 space-y-2 text-xs">
+      <legend className="sr-only">Map filters</legend>
+      <input type="search" placeholder="Search vessels" aria-label="Search vessels" value={search} onChange={(e) => setSearch(e.target.value)} className={FIELD} />
+      <label className="flex items-center gap-2 font-medium">
+        {/* Applies to the vessels matching the search. */}
+        <input type="checkbox" checked={shown.length > 0 && shown.every((v) => !filters.hidden.has(v))} onChange={(e) => setHidden(shown, !e.target.checked)} />
+        Select All
+      </label>
+      <ul className="max-h-32 space-y-1 overflow-y-auto">
+        {shown.map((vessel) => (
+          <li key={vessel}>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={!filters.hidden.has(vessel)} onChange={(e) => setHidden([vessel], !e.target.checked)} />
+              <span className="size-2 rounded-full" style={{ background: colors.get(vessel) }} aria-hidden />
+              <span className="truncate">{vessel}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="grid grid-cols-2 gap-2">
+        <label>
+          From
+          <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => onChange({ ...filters, from: e.target.value })} className={FIELD} />
+        </label>
+        <label>
+          To
+          <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => onChange({ ...filters, to: e.target.value })} className={FIELD} />
+        </label>
+      </div>
+      {(filters.hidden.size > 0 || filters.from || filters.to) && (
+        <button onClick={() => onChange(NO_FILTERS)} className="font-medium text-action">
+          Clear filters
+        </button>
+      )}
+    </fieldset>
+  );
+}
