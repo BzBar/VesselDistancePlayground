@@ -1,7 +1,7 @@
 import { Calculator, ChevronLeft, ChevronRight, Play, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { useToast } from "./Toasts";
+import type { Dataset } from "../lib/api";
 
 const MODES = ["Month", "Port-Port", "LQ-LQ"] as const;
 
@@ -17,26 +17,60 @@ function Step({ number, title, children }: { number: number; title: string; chil
   );
 }
 
-export default function LeftPanel({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+interface Props {
+  open: boolean;
+  onToggle: () => void;
+  datasets: Dataset[];
+  importing: boolean;
+  onFiles: (files: File[]) => void;
+}
+
+export default function LeftPanel({ open, onToggle, datasets, importing, onFiles }: Props) {
   const [mode, setMode] = useState<(typeof MODES)[number]>("Month");
-  const toast = useToast();
+
+  function take(list: FileList | null) {
+    if (list?.length && !importing) onFiles([...list]);
+  }
 
   return (
     <div className="relative z-[1100] flex shrink-0">
       {open && (
         <aside aria-label="Workflow" className="w-[320px] space-y-3 overflow-y-auto border-r border-slate-200 bg-panel p-3">
           <Step number={1} title="Import Telemetry">
-            <div
+            <label
               onDrop={(event) => {
                 event.preventDefault();
-                toast("info", "Telemetry import is not available yet.");
+                take(event.dataTransfer.files);
               }}
-              className="flex flex-col items-center gap-1 rounded-lg border-2 border-dashed border-slate-300 p-4 text-center text-sm text-slate-500"
+              className="flex cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 focus-within:border-action hover:border-action"
             >
               <Upload size={20} aria-hidden />
-              Drop .csv or .txt files here
-              <span className="text-xs">Import is not available yet</span>
-            </div>
+              {importing ? "Importing..." : "Drop .csv or .txt files here"}
+              <span className="text-xs">or click to choose. One vessel-month per file.</span>
+              <input
+                type="file"
+                accept=".csv,.txt"
+                multiple
+                disabled={importing}
+                className="sr-only"
+                onChange={(event) => {
+                  take(event.target.files);
+                  event.target.value = ""; // allow choosing the same file again
+                }}
+              />
+            </label>
+            {datasets.length > 0 && (
+              <ul aria-label="Imported data" className="mt-2 max-h-48 space-y-1 overflow-y-auto text-xs">
+                {datasets.map((d) => (
+                  <li key={d.id} className="flex justify-between gap-2 rounded-md bg-slate-100 px-2 py-1">
+                    <span className="truncate">
+                      {d.vessel} <span className="font-mono tabular-nums">{d.month}</span>
+                    </span>
+                    <span className="shrink-0 font-mono tabular-nums">{d.points.toLocaleString("en-US")} pts</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Step>
 
           <Step number={2} title="Calculation Mode & Filter">

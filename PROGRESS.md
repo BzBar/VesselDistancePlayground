@@ -2,13 +2,17 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/02-import-telemetry-and-plot.md`
+**Next:** `tickets/03-data-quality-report.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
   - ไฟล์: `run.py`, `backend/app/` (config, db, main, __main__), `backend/tests/`, `frontend/src/`, `.gitignore`, `README.md`
   - ตรวจแล้ว (2026-11-29, macOS): `python3 run.py test` ผ่าน pytest 9, vitest 5; frontend build ผ่าน; Chrome headless ตรวจ basemap 3 แบบ, พับแผง, โหมดบล็อก tile, ไม่มี console error
-- [ ] 02 Import ไฟล์ telemetry และวาดเส้นทาง
+- [x] 02 Import ไฟล์ telemetry และวาดเส้นทาง
+  - ไฟล์: `backend/app/telemetry.py`, `db.py` (migration 2), `main.py`; `frontend/src/lib/useTelemetry.ts`, `components/RouteLayer.tsx`, `LeftPanel.tsx`
+  - ตรวจแล้ว: pytest 47, vitest 8; Chrome headless import mockup (92 จุด), ยกเลิกการเขียนทับ, ข้อมูลอยู่หลัง reload
+  - ตัดสินระหว่างทำ: แถวที่เวลาอ่านไม่ได้ตัดทิ้งและนับแยก (`bad_time`); Speed/Heading ที่อ่านไม่ได้เก็บเป็น null; ปี พ.ศ. ถือว่าอ่านไม่ได้; ชื่อเรือไม่สนตัวพิมพ์เล็กใหญ่
+  - modal เขียนทับใช้ `window.confirm`; ยังไม่ได้ทดสอบการลากวางด้วยเมาส์จริง (ทดสอบผ่านช่องเลือกไฟล์ซึ่งใช้โค้ดเดียวกัน)
 - [ ] 03 Data Quality Report
 - [ ] 04 Filter เรือ/วันที่ และรองรับข้อมูลใหญ่
 
@@ -33,7 +37,8 @@
 - Basemap เปลี่ยนจาก CARTO (ขึ้นลายน้ำ "API KEY REQUIRED") เป็น Esri Gray Canvas ซึ่งโหลดได้โดยไม่ใช้ key ต้องตรวจเงื่อนไขการใช้งานก่อนแจกจ่าย
 - แผนที่แสดงด้วย Web Mercator (ค่าเริ่มต้นของ Leaflet) ส่วนพิกัดข้อมูลเป็น WGS 84
 - `requirements.txt` ยังไม่มี `shapely` และ `pyproj` จะเพิ่มใน ticket ที่ใช้
-- git: branch `main` เริ่มต้นที่ commit ของ ticket 01 (ยังไม่มี remote)
+- git: branch `main`, remote `origin` = https://github.com/BzBar/VesselDistancePlayground.git **ยังไม่ push** (รอ progress มากกว่านี้ และให้ถามก่อน)
+  - `origin/main` มี "Initial commit" (`LICENSE`, `README.md`) ประวัติไม่ต่อกับของเรา ก่อน push ครั้งแรกต้อง merge ด้วย `--allow-unrelated-histories` ห้าม force push
 - มีข้อมูลจำลองใน `data_mockup/` ยังไม่มีไฟล์จริง
 - 2026-11-29: อัปเดต ticket ตาม mockup และเปลี่ยนกฎ spike เป็น reported หรือ implied speed > 50 kn
 - ค่าในหัวข้อ "ค่าเสนอ (แก้ได้)" ของ `00-decisions.md` ยังไม่ได้ยืนยันรายข้อ
