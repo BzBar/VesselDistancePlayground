@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/09-calculate-month-mode.md`
+**Next:** `tickets/10-port-port-and-lq-lq-modes.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -49,7 +49,11 @@
   - จุดที่อยู่บนขอบร่วมของสอง polygon นับเป็นอันแรกตามลำดับ Name_Cal
 
 ## Slice 3: คำนวณและสรุปผล
-- [ ] 09 คำนวณโหมด Month และตาราง Summary
+- [x] 09 คำนวณโหมด Month และตาราง Summary
+  - ไฟล์: `backend/app/calculate.py`, `/api/calculate`, `/api/results`, `/api/results/line`, migration 5 (revision triggers); `SummaryView.tsx`, `lib/useResults.ts`
+  - ตรวจแล้ว: pytest 106, vitest 20; Chrome กับ mockup: actual 286.835, segmental 286.818, 5 leg ตรงเฉลย
+  - เก็บผลคำนวณล่าสุดชุดเดียว (ข้ามการปิดเปิดแอปได้); สีเตือนใช้เฉพาะ deviation บวกที่เกินเกณฑ์
+  - ปุ่ม Calculate ปิดด้วยเมื่อยังไม่มี polygon
 - [ ] 10 โหมด Port-Port และ LQ-LQ
 - [ ] 11 KPI, กราฟ, export และสถานะ stale
 

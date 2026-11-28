@@ -86,5 +86,5 @@ export function useTelemetry() {
 
   const report = datasets.find((d) => d.id === reportId) ?? null;
 
-  return { datasets, routes, setView, importing, importFiles, excludeSpikes, changeExcludeSpikes, report, setReportId };
+  return { datasets, routes, zoom: view.zoom, setView, importing, importFiles, excludeSpikes, changeExcludeSpikes, report, setReportId };
 }

@@ -54,6 +54,24 @@ MIGRATIONS: list[str] = [
         lon REAL NOT NULL
     );
     """,
+    # The revision counts every change that makes calculated results out of date.
+    """
+    INSERT INTO app_meta VALUES ('revision', 0);
+    CREATE TRIGGER datasets_insert_revision AFTER INSERT ON datasets
+    BEGIN UPDATE app_meta SET value = value + 1 WHERE key = 'revision'; END;
+    CREATE TRIGGER datasets_update_revision AFTER UPDATE ON datasets
+    BEGIN UPDATE app_meta SET value = value + 1 WHERE key = 'revision'; END;
+    CREATE TRIGGER datasets_delete_revision AFTER DELETE ON datasets
+    BEGIN UPDATE app_meta SET value = value + 1 WHERE key = 'revision'; END;
+    CREATE TRIGGER locations_insert_revision AFTER INSERT ON locations
+    BEGIN UPDATE app_meta SET value = value + 1 WHERE key = 'revision'; END;
+    CREATE TRIGGER locations_update_revision AFTER UPDATE ON locations
+    BEGIN UPDATE app_meta SET value = value + 1 WHERE key = 'revision'; END;
+    CREATE TRIGGER locations_delete_revision AFTER DELETE ON locations
+    BEGIN UPDATE app_meta SET value = value + 1 WHERE key = 'revision'; END;
+    CREATE TRIGGER settings_revision AFTER INSERT ON app_meta WHEN NEW.key = 'exclude_spikes'
+    BEGIN UPDATE app_meta SET value = value + 1 WHERE key = 'revision'; END;
+    """,
 ]
 
 
@@ -167,11 +185,30 @@ def _line(path: Path, dataset_id: int, excluded: bool, zoom: int):
         ).fetchall()
     if not coords:
         return None
+    return _simplify(coords, zoom), coords[0], coords[-1]
+
+
+def _simplify(coords: list, zoom: int):
+    """A line (x=lat, y=lon) simplified to about one screen pixel at this zoom."""
     # A single position is drawn as a zero-length line.
     line = shapely.linestrings(coords if len(coords) > 1 else coords * 2)
-    degrees_per_pixel = 360 / (256 * 2**zoom)
-    line = shapely.simplify(line, degrees_per_pixel, preserve_topology=False)
-    return line, coords[0], coords[-1]
+    return shapely.simplify(line, 360 / (256 * 2**zoom), preserve_topology=False)
+
+
+def route_line(path: Path, route: dict, zoom: int) -> dict:
+    """A calculated route, which may span two datasets (cross-month trip)."""
+    zoom = min(max(zoom, 0), MAX_DETAIL_ZOOM)
+    with connect(path) as connection:
+        keep = "AND p.spike = 0" if exclude_spikes(connection) else ""
+        coords = connection.execute(
+            f"SELECT p.lat, p.lon FROM datasets d JOIN points p ON p.dataset_id = d.id"
+            f" WHERE d.vessel = ? AND p.ts BETWEEN ? AND ? {keep} ORDER BY p.ts",
+            (route["vessel"], route["start_ts"], route["end_ts"]),
+        ).fetchall()
+    line = {"unique_fk": route["unique_fk"], "vessel": route["vessel"], "lines": [], "start": None, "end": None}
+    if coords:
+        line.update(lines=_parts(_simplify(coords, zoom), None), start=coords[0], end=coords[-1])
+    return line
 
 
 def _parts(geometry, bbox: Bbox | None) -> list:
@@ -270,3 +307,24 @@ def track(path: Path, dataset_id: int) -> tuple[list[int], list[float], list[flo
             f"SELECT ts, lat, lon FROM points WHERE dataset_id = ? {keep} ORDER BY ts", (dataset_id,)
         ).fetchall()
     return tuple(map(list, zip(*rows))) if rows else ([], [], [])
+
+
+def revision(path: Path) -> int:
+    with connect(path) as connection:
+        return int(connection.execute("SELECT value FROM app_meta WHERE key = 'revision'").fetchone()[0])
+
+
+def save_results(path: Path, results: dict) -> None:
+    with connect(path) as connection:
+        connection.execute("INSERT OR REPLACE INTO app_meta VALUES ('results', ?)", (json.dumps(results),))
+
+
+def load_results(path: Path) -> dict | None:
+    """The last calculation, marked stale if anything changed since."""
+    with connect(path) as connection:
+        row = connection.execute("SELECT value FROM app_meta WHERE key = 'results'").fetchone()
+    if not row:
+        return None
+    results = json.loads(row[0])
+    results["stale"] = results.pop("revision") != revision(path)
+    return results
