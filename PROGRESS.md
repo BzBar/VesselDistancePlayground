@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/11-summary-kpi-charts-export.md`
+**Next:** `tickets/12-daily-playback.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -59,7 +59,12 @@
   - ตรวจแล้ว: pytest 117, vitest 20; Chrome กับ mockup: Port-Port 286.835/286.818, LQ-LQ 40.897/40.897
   - `Seq` เริ่ม 1 ใหม่ต่อเรือต่อเดือนที่ออกเดินทาง; เวลาออกเดินทางคือเวลาของจุดตัดที่ Port/LQ ต้นทาง
   - ข้ามเดือน, หลาย trip และ round trip ทดสอบด้วยข้อมูลสร้างเอง ยังไม่มีไฟล์จริง
-- [ ] 11 KPI, กราฟ, export และสถานะ stale
+- [x] 11 KPI, กราฟ, export และสถานะ stale
+  - ไฟล์: `SummaryView.tsx`, `DistanceChart.tsx` (ECharts), `lib/summary.ts`; เพิ่ม `echarts`
+  - ตรวจแล้ว: pytest 117, vitest 24; Chrome: การ์ด, กราฟ 2 ชุด, ดาวน์โหลด Legs CSV, ป้าย stale หลังปิด toggle spike
+  - แท็บ Summary มี filter ชุดเดียวกับแผนที่ในแถบซ้าย; CSV สร้างในเบราว์เซอร์จากแถวที่ผ่าน filter
+  - กราฟตรวจกับข้อมูล 1 route เท่านั้น (หลาย route ให้เลื่อนในกรอบ); ยังไม่ได้เปิด CSV ใน Excel จริง
+  - JS bundle 1.2 MB (ECharts)
 
 ## Slice 4: Playback และ packaging
 - [ ] 12 Playback รายวัน

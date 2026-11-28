@@ -6,10 +6,10 @@
 
 **Blocked by:** 09
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] การ์ด KPI: จำนวน route, actual รวม, segmental รวม, deviation รวม, deviation % เฉลี่ย (ไม่รวม `N/A`)
-- [ ] กราฟเทียบ actual กับ segmental ต่อ route และต่อเรือ
-- [ ] Filter เรือ/route/วันที่ มีผลกับตาราง การ์ด กราฟ และ export
-- [ ] Export ตารางเป็น CSV (ราย route และราย leg)
-- [ ] แก้ polygon, toggle spike หรือ import ใหม่ ผลเดิมขึ้นป้าย stale จนกว่าจะคำนวณใหม่
+- [x] การ์ด KPI: จำนวน route, actual รวม, segmental รวม, deviation รวม, deviation % เฉลี่ย (ไม่รวม `N/A`)
+- [x] กราฟเทียบ actual กับ segmental ต่อ route และต่อเรือ
+- [x] Filter เรือ/route/วันที่ มีผลกับตาราง การ์ด กราฟ และ export
+- [x] Export ตารางเป็น CSV (ราย route และราย leg)
+- [x] แก้ polygon, toggle spike หรือ import ใหม่ ผลเดิมขึ้นป้าย stale จนกว่าจะคำนวณใหม่

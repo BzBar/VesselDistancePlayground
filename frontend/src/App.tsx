@@ -51,8 +51,8 @@ export default function App() {
         ? "Locations overlap. Fix their shapes in Admin."
         : "";
 
-  async function calculateNow() {
-    if (!(await run(mode))) return;
+  async function calculateNow(wanted: Mode = mode) {
+    if (!(await run(wanted))) return;
     setFilters((current) => ({ ...current, routes: new Set() })); // old route names may be gone
     setTab("Summary");
   }
@@ -87,6 +87,11 @@ export default function App() {
       window.removeEventListener("drop", block);
     };
   }, []);
+
+  const filterPanel =
+    telemetry.datasets.length > 0 ? (
+      <FilterPanel colors={colors} filters={filters} onChange={setFilters} routeNames={results?.routes.map((r) => r.unique_fk) ?? []} />
+    ) : undefined;
 
   return (
     <div className="flex h-full flex-col bg-panel font-sans text-navy">
@@ -135,11 +140,9 @@ export default function App() {
             onMode={setMode}
             blocked={blocked}
             calculating={calculating}
-            onCalculate={calculateNow}
+            onCalculate={() => calculateNow()}
             >
-              {telemetry.datasets.length > 0 ? (
-              <FilterPanel colors={colors} filters={filters} onChange={setFilters} routeNames={results?.routes.map((r) => r.unique_fk) ?? []} />
-            ) : undefined}
+              {filterPanel}
             </LeftPanel>
           )}
           <MapView
@@ -177,7 +180,15 @@ export default function App() {
         {tab === "Admin" && !spatial.unlocked && (
           <AdminLock onUnlocked={() => spatial.setUnlocked(true)} onCancel={() => setTab("Map")} />
         )}
-        {tab === "Summary" && <SummaryView results={results} routes={shownRoutes} />}
+        {tab === "Summary" && (
+          <SummaryView
+            results={results}
+            routes={shownRoutes}
+            filters={filterPanel}
+            calculating={calculating}
+            onRecalculate={() => calculateNow(results!.mode as Mode)}
+          />
+        )}
       </main>
     </div>
   );

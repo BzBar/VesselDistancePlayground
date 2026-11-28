@@ -12,6 +12,7 @@
     "@fontsource-variable/inter": "^5",
     "@fontsource-variable/jetbrains-mono": "^5",
     "@geoman-io/leaflet-geoman-free": "^2.20.8",
+    "echarts": "^6.1.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.0.0",
     "react": "^19.0.0",
