@@ -1,6 +1,7 @@
 """FastAPI application: JSON API under /api, built frontend everywhere else."""
 
 import hmac
+import time
 from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Response
@@ -12,6 +13,7 @@ from shapely.geometry import shape
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db, export, shapefiles, telemetry
+from .calculate import MODES, Track
 from .overlaps import find_overlaps
 from .spatial import AT_SEA, tag_points, visits
 from .config import load_config, user_data_dir
@@ -55,6 +57,10 @@ def to_location(body: LocationBody) -> shapefiles.Location:
     if problem:
         raise HTTPException(422, f"Shape rejected: {problem}.")
     return shapefiles.Location(*values, geometry)
+
+
+class Calculation(BaseModel):
+    mode: str
 
 
 def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -> FastAPI:
@@ -196,6 +202,44 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
                 for v in visits(tags)
             ],
         }
+
+    def with_thresholds(results: dict | None) -> dict | None:
+        if results is None:
+            return None
+        return {**results, "warn_pct": config.deviation_warn_pct, "alert_pct": config.deviation_alert_pct}
+
+    @app.post("/api/calculate")
+    def calculate(body: Calculation) -> dict:
+        """Calculate every imported dataset; map filters play no part."""
+        if body.mode not in MODES:
+            raise HTTPException(422, f"Unknown mode {body.mode!r}.")
+        revision = db.revision(db_path)  # read first: a change during the run leaves the result stale
+        locations = db.list_locations(db_path)
+        if find_overlaps(locations):
+            raise HTTPException(409, "Locations overlap. Fix their shapes in Admin first.")
+        tracks = [
+            Track(d["id"], d["vessel"], d["month"], *db.track(db_path, d["id"]))
+            for d in db.list_datasets(db_path)
+        ]
+        routes, warnings = MODES[body.mode](tracks, locations)
+        db.save_results(db_path, {
+            "mode": body.mode, "calculated_at": int(time.time()), "revision": revision,
+            "routes": routes, "warnings": warnings,
+        })
+        return with_thresholds(db.load_results(db_path))
+
+    @app.get("/api/results")
+    def results() -> dict | None:
+        return with_thresholds(db.load_results(db_path))
+
+    @app.get("/api/results/line")
+    def result_line(unique_fk: str, zoom: int = db.MAX_DETAIL_ZOOM) -> dict:
+        """The positions of one calculated route, for the map."""
+        found = db.load_results(db_path)
+        route = next((r for r in found["routes"] if r["unique_fk"] == unique_fk), None) if found else None
+        if route is None:
+            raise HTTPException(404, "This route is not in the last calculation.")
+        return db.route_line(db_path, route, zoom)
 
     @app.get("/api/routes")
     def routes(

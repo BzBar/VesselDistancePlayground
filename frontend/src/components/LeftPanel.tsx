@@ -1,11 +1,10 @@
 import { Calculator, Play, Upload } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type { Dataset } from "../lib/api";
 import { healthLevel, LEVEL_STYLE } from "../lib/health";
+import { MODES, type Mode } from "../lib/useResults";
 import SidePanel, { type PanelProps } from "./SidePanel";
-
-const MODES = ["Month", "Port-Port", "LQ-LQ"] as const;
 
 function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
   return (
@@ -25,10 +24,14 @@ interface Props extends PanelProps {
   onFiles: (files: File[]) => void;
   onReport: (id: number) => void;
   children?: ReactNode; // filters, shown in step 2
+  mode: Mode;
+  onMode: (mode: Mode) => void;
+  blocked: string; // why calculation is unavailable, or empty
+  calculating: boolean;
+  onCalculate: () => void;
 }
 
-export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport, children }: Props) {
-  const [mode, setMode] = useState<(typeof MODES)[number]>("Month");
+export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport, children, mode, onMode, blocked, calculating, onCalculate }: Props) {
 
   function take(list: FileList | null) {
     if (list?.length && !importing) onFiles([...list]);
@@ -89,7 +92,7 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
                   key={name}
                   role="radio"
                   aria-checked={mode === name}
-                  onClick={() => setMode(name)}
+                  onClick={() => onMode(name)}
                   className={`flex-1 rounded-md py-1 text-xs font-medium ${mode === name ? "bg-white text-action shadow-sm" : "text-slate-500"}`}
                 >
                   {name}
@@ -102,11 +105,16 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
           <Step number={3} title="Actions">
             <div className="space-y-2">
               {/* The title sits on a wrapper because disabled buttons do not show tooltips everywhere. */}
-              <span className="block" title="Import telemetry data to calculate distances">
-                <button disabled className="flex w-full items-center justify-center gap-2 rounded-lg bg-action py-2 text-sm font-semibold text-white opacity-50">
-                  <Calculator size={16} aria-hidden /> Calculate Distances
+              <span className="block" title={blocked}>
+                <button
+                  onClick={onCalculate}
+                  disabled={blocked !== "" || calculating}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-action py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  <Calculator size={16} aria-hidden /> {calculating ? "Calculating..." : "Calculate Distances"}
                 </button>
               </span>
+              {blocked && <p className="text-xs text-slate-500">{blocked}</p>}
               <span className="block" title="Import telemetry data to enable playback">
                 <button disabled className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 py-2 text-sm font-semibold opacity-50">
                   <Play size={16} aria-hidden /> Playback Mode

@@ -6,11 +6,12 @@ interface Props {
   colors: Map<string, string>; // one entry per vessel, in list order
   filters: Filters;
   onChange: (filters: Filters) => void;
+  routeNames: string[]; // unique_fk of the last calculation
 }
 
 const FIELD = "w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs";
 
-export default function FilterPanel({ colors, filters, onChange }: Props) {
+export default function FilterPanel({ colors, filters, onChange, routeNames }: Props) {
   const [search, setSearch] = useState("");
   const vessels = [...colors.keys()];
   const shown = vessels.filter((v) => v.toLowerCase().includes(search.trim().toLowerCase()));
@@ -51,7 +52,31 @@ export default function FilterPanel({ colors, filters, onChange }: Props) {
           <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => onChange({ ...filters, to: e.target.value })} className={FIELD} />
         </label>
       </div>
-      {(filters.hidden.size > 0 || filters.from || filters.to) && (
+      {routeNames.length > 0 && (
+        <div role="group" aria-label="Calculated routes">
+          <p className="font-medium">Routes <span className="font-normal text-slate-500">(none ticked = all)</span></p>
+          <ul className="max-h-32 space-y-1 overflow-y-auto">
+            {routeNames.map((name) => (
+              <li key={name}>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={filters.routes.has(name)}
+                    onChange={(e) => {
+                      const routes = new Set(filters.routes);
+                      if (e.target.checked) routes.add(name);
+                      else routes.delete(name);
+                      onChange({ ...filters, routes });
+                    }}
+                  />
+                  <span className="truncate" title={name}>{name}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(filters.hidden.size > 0 || filters.routes.size > 0 || filters.from || filters.to) && (
         <button onClick={() => onChange(NO_FILTERS)} className="font-medium text-action">
           Clear filters
         </button>

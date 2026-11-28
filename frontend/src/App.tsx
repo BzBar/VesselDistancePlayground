@@ -9,8 +9,9 @@ import QualityReport from "./components/QualityReport";
 import { useToast } from "./components/Toasts";
 import { fetchHealth, SERVER_DOWN } from "./lib/api";
 import { vesselColors } from "./lib/colors";
-import { NO_FILTERS, visibleIds } from "./lib/filters";
+import { NO_FILTERS, visibleIds, visibleRoutes } from "./lib/filters";
 import { useLocations } from "./lib/useLocations";
+import { useResults, useRouteLines, type Mode } from "./lib/useResults";
 import { useTelemetry } from "./lib/useTelemetry";
 import AdminLock from "./views/AdminLock";
 import MapView from "./views/MapView";
@@ -32,12 +33,31 @@ export default function App() {
   const [server, setServer] = useState<Server>("connecting");
   const toast = useToast();
   const telemetry = useTelemetry();
+  const [filters, setFilters] = useState(NO_FILTERS);
   const spatial = useLocations();
   const [sheetOpen, setSheetOpen] = useState(false);
   // A new value whenever polygons, data or settings have been reloaded.
   const spatialInputs = useMemo(() => ({}), [spatial.locations, telemetry.datasets]);
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const { results, calculating, run } = useResults(spatialInputs);
+  const routeLines = useRouteLines(filters.routes, telemetry.zoom, results);
+  const shownRoutes = visibleRoutes(results?.routes ?? [], filters);
+  // With routes ticked the map shows just those routes; otherwise the whole imported tracks.
+  const picked = new Set(shownRoutes.map((r) => r.unique_fk));
+  const blocked = !telemetry.datasets.length
+    ? "Import telemetry data to calculate distances"
+    : !spatial.locations.length
+      ? "Add location polygons in Admin first"
+      : spatial.overlaps.length
+        ? "Locations overlap. Fix their shapes in Admin."
+        : "";
+
+  async function calculateNow() {
+    if (!(await run(mode))) return;
+    setFilters((current) => ({ ...current, routes: new Set() })); // old route names may be gone
+    setTab("Summary");
+  }
   const colors = vesselColors(telemetry.datasets.map((d) => d.vessel));
+  const [mode, setMode] = useState<Mode>("Month");
   const dataKey = telemetry.datasets.map((d) => d.id).sort().join();
   const admin = tab === "Admin" && spatial.unlocked;
   const panel = { open: panelOpen, onToggle: () => setPanelOpen((open) => !open) };
@@ -111,8 +131,15 @@ export default function App() {
               importing={telemetry.importing}
               onFiles={telemetry.importFiles}
               onReport={telemetry.setReportId}
+            mode={mode}
+            onMode={setMode}
+            blocked={blocked}
+            calculating={calculating}
+            onCalculate={calculateNow}
             >
-              {telemetry.datasets.length > 0 ? <FilterPanel colors={colors} filters={filters} onChange={setFilters} /> : undefined}
+              {telemetry.datasets.length > 0 ? (
+              <FilterPanel colors={colors} filters={filters} onChange={setFilters} routeNames={results?.routes.map((r) => r.unique_fk) ?? []} />
+            ) : undefined}
             </LeftPanel>
           )}
           <MapView
@@ -125,7 +152,11 @@ export default function App() {
             onReshaped={spatial.reshaped}
             onboarding={tab === "Map"}
             routes={telemetry.routes}
-            visible={visibleIds(telemetry.datasets, filters)}
+            shown={
+              filters.routes.size
+                ? routeLines.filter((l) => picked.has(l.unique_fk!))
+                : telemetry.routes.filter((r) => visibleIds(telemetry.datasets, filters).has(r.id!))
+            }
             colors={colors}
             dataKey={dataKey}
             onView={telemetry.setView}
@@ -146,7 +177,7 @@ export default function App() {
         {tab === "Admin" && !spatial.unlocked && (
           <AdminLock onUnlocked={() => spatial.setUnlocked(true)} onCancel={() => setTab("Map")} />
         )}
-        {tab === "Summary" && <SummaryView />}
+        {tab === "Summary" && <SummaryView results={results} routes={shownRoutes} />}
       </main>
     </div>
   );

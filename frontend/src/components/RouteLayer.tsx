@@ -21,9 +21,9 @@ interface Props {
 export default function RouteLayer({ routes, colors }: Props) {
   return routes.map((route) => {
     const color = colors.get(route.vessel);
-    const label = `${route.vessel} ${route.month}`;
+    const label = route.unique_fk ?? `${route.vessel} ${route.month}`;
     return (
-      <Fragment key={route.id}>
+      <Fragment key={route.unique_fk ?? route.id}>
         <Polyline positions={route.lines} pathOptions={{ color, weight: 2.5 }}>
           <Tooltip sticky>{label}</Tooltip>
         </Polyline>

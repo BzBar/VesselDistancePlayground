@@ -22,6 +22,19 @@ const dataset = {
 };
 let imported = false;
 let shapesImported = false;
+let overlapping = true;
+let results: unknown = null;
+const distances = { actual_nm: 12, segmental_nm: 10, deviation_nm: 2, deviation_pct: 20 };
+const calculated = {
+  calculated_at: 1, stale: false, warn_pct: 10, alert_pct: 25, warnings: ["MV B 2026-10: no route."],
+  routes: [{
+    ...distances, unique_fk: "Route_MV A_2026_10", vessel: "MV A", month: "2026-10", start_ts: 1790809200, end_ts: 1790971200,
+    flags: ["signal_gap"],
+    legs: [
+      { ...distances, from: "P", to: "P", start_ts: 1, end_ts: 2, segmental_nm: 0, deviation_pct: null, deviation_nm: -0.00001 },
+    ],
+  }],
+};
 let saved: { name_cal: string; geometry: unknown };
 const location = {
   id: 1, name: "Port", loc_type: "Port", name_cal: "P", lat: 7, lon: 100,
@@ -35,10 +48,16 @@ function healthy(url: string, init?: RequestInit) {
   if (url.startsWith("/api/routes")) return reply([]);
   if (url === "/api/locations") return reply(shapesImported ? [location] : []);
   if (url === "/api/admin") return reply({ unlocked: false });
+  if (url === "/api/results") return reply(results);
+  if (url === "/api/calculate") {
+    results = { ...calculated, mode: JSON.parse(init!.body as string).mode };
+    return reply(results);
+  }
+  if (url.startsWith("/api/results/line")) return reply({ unique_fk: "Route_MV A_2026_10", vessel: "MV A", lines: [], start: null, end: null });
   if (url === "/api/datasets/1/spatial") {
     return reply({ points: 91, inside: 15, visits: [{ name_cal: "PORT_SKL", loc_type: "Port", points: 4, start_ts: 1790809200, end_ts: 1790809200 }] });
   }
-  if (url === "/api/overlaps") return reply(shapesImported ? [{ ids: [1, 2], names: ["P", "Q"], geometry: location.geometry }] : []);
+  if (url === "/api/overlaps") return reply(shapesImported && overlapping ? [{ ids: [1, 2], names: ["P", "Q"], geometry: location.geometry }] : []);
   if (url === "/api/locations/1" && init?.method === "DELETE") {
     shapesImported = false;
     return Promise.resolve(new Response(null, { status: 204 }));
@@ -72,6 +91,8 @@ beforeEach(() => {
   imported = false;
   shapesImported = false;
   excludeSpikes = true;
+  overlapping = true;
+  results = null;
   vi.stubGlobal("fetch", vi.fn(healthy));
 });
 
@@ -253,5 +274,37 @@ describe("app shell", () => {
     confirm.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Delete P" }));
     expect(await screen.findByText("Deleted P.")).toBeTruthy();
+  });
+
+  it("blocks calculation while locations overlap", async () => {
+    imported = true;
+    shapesImported = true;
+    renderApp();
+    expect(await screen.findByText("Locations overlap. Fix their shapes in Admin.")).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /Calculate Distances/ }).disabled).toBe(true);
+  });
+
+  it("calculates and shows routes with legs, N/A and warning colours", async () => {
+    imported = true;
+    shapesImported = true;
+    overlapping = false;
+    renderApp();
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: /Calculate Distances/ });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(screen.getByRole("radio", { name: "Month" }));
+    fireEvent.click(button);
+
+    const route = await screen.findByRole("button", { name: "Route_MV A_2026_10" });
+    expect(screen.getByRole("tab", { name: "Summary" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("20.00%").className).toContain("text-amber-700");
+    expect(screen.getByText("Signal gap > 2 h")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Calculation warnings" }).textContent).toContain("no route");
+    fireEvent.click(route);
+    expect(screen.getByText("N/A")).toBeTruthy();
+    expect(screen.getByRole("table").textContent).not.toContain("-0.000");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Map" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Route_MV A_2026_10" }));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/results/line?unique_fk=")));
   });
 });

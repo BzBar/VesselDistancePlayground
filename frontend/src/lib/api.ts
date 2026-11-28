@@ -24,13 +24,14 @@ export interface Dataset {
 }
 
 export interface Route {
-  id: number;
+  id?: number; // a dataset line
+  unique_fk?: string; // a calculated route line
   vessel: string;
-  month: string;
+  month?: string;
   lines: [number, number][][];
   start: [number, number] | null;
   end: [number, number] | null;
-  bounds: [[number, number], [number, number]] | null;
+  bounds?: [[number, number], [number, number]] | null;
 }
 
 /** What the map shows. `bbox` (south, west, north, east) is only sent when zoomed in. */
@@ -145,6 +146,43 @@ export interface Spatial {
 }
 
 export const fetchSpatial = (datasetId: number) => getJson<Spatial>(`/api/datasets/${datasetId}/spatial`);
+
+export interface Distances {
+  actual_nm: number;
+  segmental_nm: number;
+  deviation_nm: number;
+  deviation_pct: number | null;
+}
+
+export interface RouteResult extends Distances {
+  unique_fk: string;
+  vessel: string;
+  month: string;
+  start_ts: number;
+  end_ts: number;
+  flags: string[];
+  legs: (Distances & { from: string; to: string; start_ts: number; end_ts: number })[];
+}
+
+export interface Results {
+  mode: string;
+  calculated_at: number;
+  stale: boolean;
+  warn_pct: number;
+  alert_pct: number;
+  routes: RouteResult[];
+  warnings: string[];
+}
+
+export const fetchResults = () => getJson<Results | null>("/api/results");
+export const fetchResultLine = (uniqueFk: string, zoom: number) =>
+  getJson<Route>(`/api/results/line?${new URLSearchParams({ unique_fk: uniqueFk, zoom: String(zoom) })}`);
+
+export async function calculate(mode: string): Promise<Results> {
+  const response = await sendJson("/api/calculate", "POST", { mode });
+  if (!response.ok) throw await problem(response);
+  return response.json();
+}
 
 export type ImportResult =
   | { status: "imported"; dataset: Dataset }

@@ -83,8 +83,8 @@ function CursorReadout() {
 }
 
 interface Props {
-  routes: Route[];
-  visible: Set<number>;
+  routes: Route[]; // every dataset line, used to fit the map
+  shown: Route[]; // lines to draw after filtering
   colors: Map<string, string>;
   dataKey: string; // ids of all datasets
   onView: (view: View) => void;
@@ -99,7 +99,7 @@ interface Props {
 }
 
 export default function MapView(props: Props) {
-  const { routes, visible, colors, dataKey, onView, locations, focus, onboarding, overlaps, draft } = props;
+  const { routes, shown, colors, dataKey, onView, locations, focus, onboarding, overlaps, draft } = props;
   const [basemapId, setBasemapId] = useState(savedBasemap);
   const toast = useToast();
   const basemap = BASEMAPS.find((b) => b.id === basemapId)!;
@@ -143,7 +143,7 @@ export default function MapView(props: Props) {
         <ShapeEditor drawing={props.drawing} draft={draft} onDrawn={props.onDrawn} onReshaped={props.onReshaped} />
         <FocusLocations locations={focus} />
         <ViewSync routes={routes} dataKey={dataKey} onView={onView} />
-        <RouteLayer routes={routes.filter((r) => visible.has(r.id))} colors={colors} />
+        <RouteLayer routes={shown} colors={colors} />
       </MapContainer>
 
       <div role="radiogroup" aria-label="Basemap" className="glass absolute top-3 right-3 z-[1000] flex gap-1 p-1">
