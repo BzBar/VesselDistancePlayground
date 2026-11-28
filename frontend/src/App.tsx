@@ -2,6 +2,7 @@ import { Anchor } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import AdminPanel from "./components/AdminPanel";
+import CoordinateSheet from "./components/CoordinateSheet";
 import FilterPanel from "./components/FilterPanel";
 import LeftPanel from "./components/LeftPanel";
 import QualityReport from "./components/QualityReport";
@@ -32,6 +33,7 @@ export default function App() {
   const toast = useToast();
   const telemetry = useTelemetry();
   const spatial = useLocations();
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [filters, setFilters] = useState(NO_FILTERS);
   const colors = vesselColors(telemetry.datasets.map((d) => d.vessel));
   const dataKey = telemetry.datasets.map((d) => d.id).sort().join();
@@ -99,7 +101,7 @@ export default function App() {
         {/* The map stays mounted so its position survives tab changes. */}
         <div className={`absolute inset-0 flex ${tab === "Summary" ? "invisible" : ""}`}>
           {admin ? (
-            <AdminPanel {...panel} spatial={spatial} />
+            <AdminPanel {...panel} spatial={spatial} onSheet={() => setSheetOpen(true)} />
           ) : (
             <LeftPanel
               {...panel}
@@ -135,6 +137,9 @@ export default function App() {
             />
           )}
         </div>
+        {admin && sheetOpen && (
+          <CoordinateSheet locations={spatial.locations} onSave={spatial.update} onDelete={spatial.remove} onClose={() => setSheetOpen(false)} />
+        )}
         {tab === "Admin" && !spatial.unlocked && (
           <AdminLock onUnlocked={() => spatial.setUnlocked(true)} onCancel={() => setTab("Map")} />
         )}

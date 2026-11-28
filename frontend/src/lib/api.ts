@@ -99,6 +99,11 @@ export async function saveLocation({ name, loc_type, name_cal, geometry }: Locat
   if (!response.ok) throw await problem(response);
 }
 
+export async function deleteLocation(id: number): Promise<void> {
+  const response = await fetch(`/api/locations/${id}`, { method: "DELETE" });
+  if (!response.ok) throw await problem(response);
+}
+
 export const fetchAdmin = () => getJson<{ unlocked: boolean }>("/api/admin");
 
 async function sendJson(url: string, method: string, body: unknown): Promise<Response> {

@@ -36,6 +36,10 @@ function healthy(url: string, init?: RequestInit) {
   if (url === "/api/locations") return reply(shapesImported ? [location] : []);
   if (url === "/api/admin") return reply({ unlocked: false });
   if (url === "/api/overlaps") return reply(shapesImported ? [{ ids: [1, 2], names: ["P", "Q"], geometry: location.geometry }] : []);
+  if (url === "/api/locations/1" && init?.method === "DELETE") {
+    shapesImported = false;
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }
   if (url === "/api/locations/1") {
     saved = JSON.parse(init!.body as string);
     return saved.name_cal === "TAKEN" ? reply({ detail: "Name_Cal 'TAKEN' already exists." }, 409) : reply({ id: 1 });
@@ -205,5 +209,42 @@ describe("app shell", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Map" }));
     fireEvent.click(screen.getByRole("tab", { name: "Admin" }));
     expect(screen.queryByRole("dialog", { name: "Unlock Admin" })).toBeNull();
+  });
+
+  it("searches, edits and deletes rows in the Coordinate Sheet", async () => {
+    shapesImported = true;
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Admin" }));
+    fireEvent.change(screen.getByLabelText("Passphrase"), { target: { value: "changeme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Coordinate Sheet" }));
+
+    const sheet = screen.getByRole("region", { name: "Coordinate Sheet" });
+    expect([...sheet.querySelectorAll("th")].map((th) => th.textContent).slice(0, 5)).toEqual(
+      ["LocationName", "LocationType", "Name for calculating", "Latitude", "Longitude"],
+    );
+    expect(sheet.textContent).toContain("7.000000");
+    expect(screen.getByRole("link", { name: "CSV" }).getAttribute("href")).toBe("/api/export/locations.csv");
+
+    const search = screen.getByRole("searchbox", { name: "Search locations" });
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(sheet.textContent).toContain("No locations to show.");
+    fireEvent.change(search, { target: { value: "por" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit row P" }));
+    expect(screen.queryByLabelText("Latitude")).toBeNull(); // centroid is not editable
+    fireEvent.change(screen.getByLabelText("LocationType"), { target: { value: "LQ" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+    expect(saved).toMatchObject({ loc_type: "LQ", geometry: location.geometry });
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete P" }));
+    expect(confirm).toHaveBeenCalled();
+    expect(shapesImported).toBe(true); // cancelled
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Delete P" }));
+    expect(await screen.findByText("Deleted P.")).toBeTruthy();
   });
 });

@@ -253,3 +253,8 @@ def save_location(path: Path, location: Location, location_id: int | None = None
             return location_id if changed else None
     except sqlite3.IntegrityError as error:
         raise NameCalTaken(location.name_cal) from error
+
+
+def delete_location(path: Path, location_id: int) -> bool:
+    with connect(path) as connection:
+        return connection.execute("DELETE FROM locations WHERE id = ?", (location_id,)).rowcount > 0
