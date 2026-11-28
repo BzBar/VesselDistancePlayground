@@ -138,6 +138,14 @@ export async function importShapefile(files: File[]): Promise<ShapefileReport> {
   return response.json();
 }
 
+export interface Spatial {
+  points: number;
+  inside: number;
+  visits: { name_cal: string; loc_type: string; points: number; start_ts: number; end_ts: number }[];
+}
+
+export const fetchSpatial = (datasetId: number) => getJson<Spatial>(`/api/datasets/${datasetId}/spatial`);
+
 export type ImportResult =
   | { status: "imported"; dataset: Dataset }
   | { status: "exists"; vessel: string; month: string }

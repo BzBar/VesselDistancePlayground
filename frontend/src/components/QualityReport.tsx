@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 
 import type { Dataset } from "../lib/api";
 import { formatTime, healthLevel, LEVEL_STYLE } from "../lib/health";
+import SpatialMatch from "./SpatialMatch";
 
 function Check({ label, count, detail }: { label: string; count: number; detail?: string }) {
   return (
@@ -23,9 +24,10 @@ interface Props {
   excludeSpikes: boolean;
   onExcludeSpikes: (value: boolean) => void;
   onClose: () => void;
+  changes: unknown; // re-run the spatial match when this changes
 }
 
-export default function QualityReport({ dataset: d, excludeSpikes, onExcludeSpikes, onClose }: Props) {
+export default function QualityReport({ dataset: d, excludeSpikes, onExcludeSpikes, onClose, changes }: Props) {
   const close = useRef<HTMLButtonElement>(null);
   const level = LEVEL_STYLE[healthLevel(d)];
   useEffect(() => close.current?.focus(), [d.id]);
@@ -72,6 +74,8 @@ export default function QualityReport({ dataset: d, excludeSpikes, onExcludeSpik
           detail={d.gaps ? `Longest ${(d.longest_gap / 3600).toFixed(1)} h` : undefined}
         />
       </ul>
+
+      <SpatialMatch key={d.id} datasetId={d.id} changes={changes} />
 
       <label className="mt-3 flex items-start gap-2 rounded-lg bg-white p-2">
         <input type="checkbox" checked={excludeSpikes} onChange={(event) => onExcludeSpikes(event.target.checked)} className="mt-1" />

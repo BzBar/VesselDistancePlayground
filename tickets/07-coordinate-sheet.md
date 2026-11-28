@@ -12,4 +12,4 @@
 - [x] ค้นหาได้
 - [x] แก้ attribute ในตารางได้ โดยตรวจ `Name_Cal` ซ้ำ ส่วน Latitude/Longitude แก้ไม่ได้
 - [x] ลบแถวมีการยืนยัน
-- [x] Export CSV และ GeoJSON ภาษาไทยเปิดใน Excel ได้ไม่เพี้ยน
+- [x] Export CSV และ GeoJSON ภาษาไทยเปิดใน Excel ได้ไม่เพี้ยน (ใส่ BOM และมี test แล้ว **ยังไม่ได้เปิดใน Excel จริง**)

@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** `tickets/08-spatial-tagging-and-visits.md`
+**Next:** `tickets/09-calculate-month-mode.md`
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -42,7 +42,11 @@
   - CSV: ค่าที่ขึ้นต้นด้วย = + - @ เติม apostrophe กัน formula injection
   - แก้ race ระหว่างทำ: คำตอบ /api/admin ที่มาช้าเคยทำให้กลับเป็นล็อกหลังปลดล็อกแล้ว
   - ปุ่มดาวน์โหลดต้องตรวจอีกครั้งใน pywebview (ticket 14)
-- [ ] 08 Spatial tagging และลำดับ visit
+- [x] 08 Spatial tagging และลำดับ visit
+  - ไฟล์: `backend/app/spatial.py`, `/api/datasets/{id}/spatial`; `SpatialMatch.tsx`
+  - ตรวจแล้ว: pytest 94, vitest 18; Chrome กับ mockup ได้ 16.5% และ visit 6 รายการตรงเฉลย
+  - วัด: tag + visit 2,102,400 จุด กับ 200 polygon ใช้ 1.85 s จึงคำนวณสดทุกครั้ง ไม่เก็บ tag ลงฐานข้อมูล
+  - จุดที่อยู่บนขอบร่วมของสอง polygon นับเป็นอันแรกตามลำดับ Name_Cal
 
 ## Slice 3: คำนวณและสรุปผล
 - [ ] 09 คำนวณโหมด Month และตาราง Summary
