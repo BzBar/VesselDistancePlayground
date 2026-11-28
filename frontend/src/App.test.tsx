@@ -14,9 +14,26 @@ const renderApp = () =>
     </ToastProvider>,
   );
 
-const healthy = () => Promise.resolve(new Response(JSON.stringify({ status: "ok", schema_version: 1 })));
+const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+const dataset = { id: 1, vessel: "MV A", month: "2026-10", points: 92 };
+let imported = false;
+
+function healthy(url: string, init?: RequestInit) {
+  if (url === "/api/health") return reply({ status: "ok", schema_version: 2 });
+  if (url === "/api/datasets") return reply(imported ? [dataset] : []);
+  if (url === "/api/routes") return reply([]);
+  if (init?.method === "POST" && url.endsWith("overwrite=false")) {
+    return reply({ detail: { vessel: "MV A", month: "2026-10" } }, 409);
+  }
+  imported = true;
+  return reply(dataset, 201);
+}
+
+const chooseFile = (name: string) =>
+  fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], name)] } });
 
 beforeEach(() => {
+  imported = false;
   vi.stubGlobal("fetch", vi.fn(healthy));
 });
 
@@ -63,5 +80,30 @@ describe("app shell", () => {
     const button = screen.getByRole<HTMLButtonElement>("button", { name: /Playback Mode/ });
     expect(button.disabled).toBe(true);
     expect(button.parentElement?.title).toBe("Import telemetry data to enable playback");
+  });
+
+  it("asks before overwriting and keeps data when cancelled", async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    renderApp();
+    chooseFile("a.csv");
+    expect(await screen.findByText(/kept the existing data/)).toBeTruthy();
+    expect(confirm).toHaveBeenCalledWith("Data for MV A 2026-10 already exists. Overwrite existing records?");
+    expect(imported).toBe(false);
+  });
+
+  it("overwrites after confirmation and lists the data", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    renderApp();
+    chooseFile("a.CSV");
+    expect(await screen.findByText(/Imported MV A 2026-10: 92 points/)).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Imported data" }).textContent).toContain("92 pts");
+  });
+
+  it("refuses other file types without uploading", async () => {
+    renderApp();
+    chooseFile("a.xlsx");
+    expect(await screen.findByText(/only .csv and .txt/)).toBeTruthy();
+    expect(imported).toBe(false);
   });
 });

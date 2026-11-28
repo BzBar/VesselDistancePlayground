@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 
 import LeftPanel from "./components/LeftPanel";
 import { useToast } from "./components/Toasts";
-import { fetchHealth } from "./lib/api";
+import { fetchHealth, SERVER_DOWN } from "./lib/api";
+import { useTelemetry } from "./lib/useTelemetry";
 import AdminView from "./views/AdminView";
 import MapView from "./views/MapView";
 import SummaryView from "./views/SummaryView";
@@ -23,6 +24,7 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [server, setServer] = useState<Server>("connecting");
   const toast = useToast();
+  const { datasets, routes, importing, importFiles } = useTelemetry();
 
   useEffect(() => {
     let cancelled = false;
@@ -31,7 +33,7 @@ export default function App() {
       () => {
         if (cancelled) return;
         setServer("offline");
-        toast("error", "Cannot reach the local server. Restart the application.");
+        toast("error", SERVER_DOWN);
       },
     );
     return () => {
@@ -81,8 +83,14 @@ export default function App() {
       <main className="relative min-h-0 flex-1">
         {/* The map stays mounted so its position survives tab changes. */}
         <div className={`absolute inset-0 flex ${tab === "Map" ? "" : "invisible"}`}>
-          <LeftPanel open={panelOpen} onToggle={() => setPanelOpen((open) => !open)} />
-          <MapView />
+          <LeftPanel
+            open={panelOpen}
+            onToggle={() => setPanelOpen((open) => !open)}
+            datasets={datasets}
+            importing={importing}
+            onFiles={importFiles}
+          />
+          <MapView routes={routes} />
         </div>
         {tab === "Admin" && <AdminView />}
         {tab === "Summary" && <SummaryView />}

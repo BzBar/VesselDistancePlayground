@@ -2,7 +2,9 @@ import { Ship } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 
+import RouteLayer from "../components/RouteLayer";
 import { useToast } from "../components/Toasts";
+import type { Route } from "../lib/api";
 import { BASEMAPS, type Basemap } from "../lib/basemaps";
 
 const GULF_OF_THAILAND: [number, number] = [9.0, 101.0];
@@ -41,7 +43,7 @@ function CursorReadout() {
   );
 }
 
-export default function MapView() {
+export default function MapView({ routes }: { routes: Route[] }) {
   const [basemapId, setBasemapId] = useState(savedBasemap);
   const toast = useToast();
   const basemap = BASEMAPS.find((b) => b.id === basemapId)!;
@@ -80,6 +82,7 @@ export default function MapView() {
         <ScaleControl position="bottomleft" imperial={false} />
         <ResizeWatcher />
         <CursorReadout />
+        <RouteLayer routes={routes} />
       </MapContainer>
 
       <div role="radiogroup" aria-label="Basemap" className="glass absolute top-3 right-3 z-[1000] flex gap-1 p-1">
@@ -96,15 +99,17 @@ export default function MapView() {
         ))}
       </div>
 
-      <div className="pointer-events-none absolute inset-0 z-[900] grid place-items-center p-4">
-        <div className="glass max-w-sm p-5 text-center">
-          <Ship className="mx-auto mb-2 text-action" size={28} aria-hidden />
-          <h2 className="mb-1 font-semibold">No telemetry yet</h2>
-          <p className="text-sm text-slate-600">
-            Import one vessel-month file with VesselName, Time, Latitude, Longitude, Speed and Heading to see its route here.
-          </p>
+      {routes.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 z-[900] grid place-items-center p-4">
+          <div className="glass max-w-sm p-5 text-center">
+            <Ship className="mx-auto mb-2 text-action" size={28} aria-hidden />
+            <h2 className="mb-1 font-semibold">No telemetry yet</h2>
+            <p className="text-sm text-slate-600">
+              Import one vessel-month file with VesselName, Time, Latitude, Longitude, Speed and Heading to see its route here.
+            </p>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
