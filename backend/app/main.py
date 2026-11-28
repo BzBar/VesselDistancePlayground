@@ -3,6 +3,7 @@
 import hmac
 import time
 from datetime import date, datetime
+import sys
 from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Response
@@ -19,7 +20,9 @@ from .overlaps import find_overlaps
 from .spatial import AT_SEA, tag_points, visits
 from .config import load_config, user_data_dir
 
-FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+# A packaged build unpacks its files into sys._MEIPASS.
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+FRONTEND_DIST = ROOT / "frontend" / "dist"
 
 
 class Settings(BaseModel):

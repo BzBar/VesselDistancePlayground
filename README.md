@@ -1,6 +1,6 @@
 # Vessel Distance Playground
 
-Local-first app for analysing vessel GPS/AIS tracks. Work is tracked in `PROGRESS.md` and `tickets/`.
+Local-first app for analysing vessel GPS/AIS tracks: import telemetry, manage location polygons, calculate actual and segmental distances, and replay voyages. Work is tracked in `PROGRESS.md` and `tickets/`.
 
 ## Requirements
 - Python 3.10 or newer
@@ -21,6 +21,29 @@ python run.py test
 
 ## Frontend development
 Run `python run.py --no-browser` in one terminal and `npm run dev` inside `frontend/` in another.
+
+## Build the Windows executable
+On a Windows machine with Python and Node.js:
+```
+python build.py
+```
+The result is `dist\VesselDistancePlayground.exe`. The script runs the new file with `--self-test` and fails if anything is missing from it. PyInstaller cannot cross-compile, so building on macOS gives a macOS binary only.
+
+The window needs the Microsoft Edge WebView2 Runtime (part of current Windows 10/11). Without it the app opens in the default browser and shows a message box; press OK to stop it. Errors are written to `%APPDATA%\VesselDistancePlayground\app.log`.
+
+### Windows test checklist
+- [ ] `python build.py` finishes with "Built ..."
+- [ ] Double-clicking the `.exe` opens one app window and no console
+- [ ] Import `data_mockup` shapefile (Admin, passphrase `changeme`) and CSV by drag and drop
+- [ ] Month = 286.835 / 286.818 Nm, Port-Port the same, LQ-LQ = 40.897 / 40.897 Nm
+- [ ] Routes CSV, Legs CSV, locations CSV and GeoJSON download; CSV opens in Excel with Thai text intact
+- [ ] Overwrite and delete confirmation dialogs appear
+- [ ] Draw, edit (add and remove a vertex) and save a polygon
+- [ ] Playback: play, 60x, Auto-Follow
+- [ ] Without internet: background is blank, everything else works
+- [ ] Close the window: the process leaves Task Manager
+- [ ] Reopen, and replace the `.exe` with a rebuilt one: data and basemap choice are kept
+- [ ] Start a second copy while one is open: it uses another port
 
 ## Data and settings
 | OS | Folder |
