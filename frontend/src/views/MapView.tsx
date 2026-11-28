@@ -1,13 +1,15 @@
-import { latLngBounds } from "leaflet";
+import L, { latLngBounds } from "leaflet";
 import { Ship } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 
-import PolygonLayer, { toLatLngs } from "../components/PolygonLayer";
+import PolygonLayer from "../components/PolygonLayer";
 import RouteLayer from "../components/RouteLayer";
+import ShapeEditor, { type Draft, type DrawShape } from "../components/ShapeEditor";
 import { useToast } from "../components/Toasts";
-import type { Location, Route, View } from "../lib/api";
+import type { Geometry, Location, Overlap, Route, View } from "../lib/api";
 import { BASEMAPS, type Basemap } from "../lib/basemaps";
+import { toLatLngs } from "../lib/geometry";
 
 const GULF_OF_THAILAND: [number, number] = [9.0, 101.0];
 const STORAGE_KEY = "vdp.basemap";
@@ -60,7 +62,8 @@ function ViewSync({ routes, dataKey, onView }: { routes: Route[]; dataKey: strin
 function FocusLocations({ locations }: { locations: Location[] }) {
   const map = useMap();
   useEffect(() => {
-    const bounds = latLngBounds(locations.flatMap((l) => toLatLngs(l).flat(2)));
+    const bounds = latLngBounds([]);
+    locations.forEach((l) => bounds.extend(L.polygon(toLatLngs(l.geometry)).getBounds()));
     if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
   }, [map, locations]);
   return null;
@@ -88,9 +91,15 @@ interface Props {
   locations: Location[];
   focus: Location[];
   onboarding: boolean;
+  overlaps: Overlap[];
+  drawing: DrawShape | null;
+  draft: Draft | null;
+  onDrawn: (geometry: Geometry) => void;
+  onReshaped: (geometry: Geometry) => void;
 }
 
-export default function MapView({ routes, visible, colors, dataKey, onView, locations, focus, onboarding }: Props) {
+export default function MapView(props: Props) {
+  const { routes, visible, colors, dataKey, onView, locations, focus, onboarding, overlaps, draft } = props;
   const [basemapId, setBasemapId] = useState(savedBasemap);
   const toast = useToast();
   const basemap = BASEMAPS.find((b) => b.id === basemapId)!;
@@ -129,7 +138,9 @@ export default function MapView({ routes, visible, colors, dataKey, onView, loca
         <ScaleControl position="bottomleft" imperial={false} />
         <ResizeWatcher />
         <CursorReadout />
-        <PolygonLayer locations={locations} />
+        {/* The location being edited is drawn by the editor instead. */}
+        <PolygonLayer locations={locations.filter((l) => l.id !== draft?.id)} overlaps={overlaps} />
+        <ShapeEditor drawing={props.drawing} draft={draft} onDrawn={props.onDrawn} onReshaped={props.onReshaped} />
         <FocusLocations locations={focus} />
         <ViewSync routes={routes} dataKey={dataKey} onView={onView} />
         <RouteLayer routes={routes.filter((r) => visible.has(r.id))} colors={colors} />

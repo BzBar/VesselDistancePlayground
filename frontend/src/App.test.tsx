@@ -22,6 +22,7 @@ const dataset = {
 };
 let imported = false;
 let shapesImported = false;
+let saved: { name_cal: string; geometry: unknown };
 const location = {
   id: 1, name: "Port", loc_type: "Port", name_cal: "P", lat: 7, lon: 100,
   geometry: { type: "Polygon", coordinates: [[[100, 7], [100, 7.1], [100.1, 7], [100, 7]]] },
@@ -34,6 +35,11 @@ function healthy(url: string, init?: RequestInit) {
   if (url.startsWith("/api/routes")) return reply([]);
   if (url === "/api/locations") return reply(shapesImported ? [location] : []);
   if (url === "/api/admin") return reply({ unlocked: false });
+  if (url === "/api/overlaps") return reply(shapesImported ? [{ ids: [1, 2], names: ["P", "Q"], geometry: location.geometry }] : []);
+  if (url === "/api/locations/1") {
+    saved = JSON.parse(init!.body as string);
+    return saved.name_cal === "TAKEN" ? reply({ detail: "Name_Cal 'TAKEN' already exists." }, 409) : reply({ id: 1 });
+  }
   if (url === "/api/admin/unlock") {
     return JSON.parse(init!.body as string).passphrase === "changeme" ? reply({ unlocked: true }) : reply({}, 403);
   }
@@ -179,7 +185,21 @@ describe("app shell", () => {
 
     chooseFile("a.shp");
     expect(await screen.findByText("Row 2: empty Name")).toBeTruthy();
-    expect(screen.getByText(/location\(s\) stored/).textContent).toBe("1 location(s) stored.");
+    expect(screen.getByRole("heading", { name: "Locations (1)" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("P ↔ Q");
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit P" }));
+    const nameCal = screen.getByLabelText<HTMLInputElement>("Name_Cal");
+    expect(nameCal.value).toBe("P");
+    fireEvent.change(nameCal, { target: { value: "TAKEN" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Name_Cal 'TAKEN' already exists.")).toBeTruthy();
+    expect(screen.getByRole("form", { name: "Location details" })).toBeTruthy(); // nothing lost
+    fireEvent.change(nameCal, { target: { value: "P2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved P2.")).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Location details" })).toBeNull();
+    expect(saved.geometry).toEqual(location.geometry);
 
     // Stays unlocked after leaving the tab.
     fireEvent.click(screen.getByRole("tab", { name: "Map" }));

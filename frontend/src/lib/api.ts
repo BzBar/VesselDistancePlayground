@@ -69,10 +69,20 @@ export interface Location {
   name_cal: string;
   lat: number; // centroid
   lon: number;
-  geometry:
-    | { type: "Polygon"; coordinates: number[][][] }
-    | { type: "MultiPolygon"; coordinates: number[][][][] };
+  geometry: Geometry;
 }
+
+export type Geometry =
+  | { type: "Polygon"; coordinates: number[][][] }
+  | { type: "MultiPolygon"; coordinates: number[][][][] };
+
+export interface Overlap {
+  ids: [number, number];
+  names: [string, string];
+  geometry: Geometry;
+}
+
+export type LocationInput = Pick<Location, "name" | "loc_type" | "name_cal" | "geometry">;
 
 export interface ShapefileReport {
   imported: number;
@@ -81,6 +91,14 @@ export interface ShapefileReport {
 }
 
 export const fetchLocations = () => getJson<Location[]>("/api/locations");
+export const fetchOverlaps = () => getJson<Overlap[]>("/api/overlaps");
+
+export async function saveLocation({ name, loc_type, name_cal, geometry }: LocationInput, id?: number): Promise<void> {
+  const url = id === undefined ? "/api/locations" : `/api/locations/${id}`;
+  const response = await sendJson(url, id === undefined ? "POST" : "PUT", { name, loc_type, name_cal, geometry });
+  if (!response.ok) throw await problem(response);
+}
+
 export const fetchAdmin = () => getJson<{ unlocked: boolean }>("/api/admin");
 
 async function sendJson(url: string, method: string, body: unknown): Promise<Response> {

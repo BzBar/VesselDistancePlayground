@@ -7,9 +7,12 @@ from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import Base64Bytes, BaseModel
+from shapely import force_2d
+from shapely.geometry import shape
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db, shapefiles, telemetry
+from .overlaps import find_overlaps
 from .config import load_config, user_data_dir
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -30,6 +33,27 @@ class Upload(BaseModel):
 
 class ShapefileUpload(BaseModel):
     files: list[Upload]
+
+
+class LocationBody(BaseModel):
+    name: str
+    loc_type: str
+    name_cal: str
+    geometry: dict  # GeoJSON Polygon or MultiPolygon, WGS 84
+
+
+def to_location(body: LocationBody) -> shapefiles.Location:
+    values = [value.strip() for value in (body.name, body.loc_type, body.name_cal)]
+    if not all(values):
+        raise HTTPException(422, "Name, LocType and Name_Cal are all required.")
+    try:
+        geometry = force_2d(shape(body.geometry))
+        problem = shapefiles.geometry_problem(geometry)
+    except Exception:  # shapely raises many types for malformed GeoJSON
+        problem = "not a polygon"
+    if problem:
+        raise HTTPException(422, f"Shape rejected: {problem}.")
+    return shapefiles.Location(*values, geometry)
 
 
 def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -> FastAPI:
@@ -97,6 +121,27 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     @app.get("/api/locations")
     def locations() -> list[dict]:
         return db.list_locations(db_path)
+
+    def store(body: LocationBody, location_id: int | None) -> dict:
+        try:
+            saved = db.save_location(db_path, to_location(body), location_id)
+        except db.NameCalTaken as error:
+            raise HTTPException(409, str(error)) from error
+        if saved is None:
+            raise HTTPException(404, "This location no longer exists.")
+        return {"id": saved}
+
+    @app.post("/api/locations", status_code=201, dependencies=[Depends(require_admin)])
+    def create_location(body: LocationBody) -> dict:
+        return store(body, None)
+
+    @app.put("/api/locations/{location_id}", dependencies=[Depends(require_admin)])
+    def update_location(location_id: int, body: LocationBody) -> dict:
+        return store(body, location_id)
+
+    @app.get("/api/overlaps")
+    def overlaps() -> list[dict]:
+        return find_overlaps(db.list_locations(db_path))
 
     @app.post("/api/locations/shapefile", dependencies=[Depends(require_admin)])
     def import_shapefile(body: ShapefileUpload) -> dict:
