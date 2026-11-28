@@ -1,3 +1,5 @@
+import type { VesselDay } from "./playback";
+
 export interface Health {
   status: "ok";
   schema_version: number;
@@ -183,6 +185,12 @@ export async function calculate(mode: string): Promise<Results> {
   if (!response.ok) throw await problem(response);
   return response.json();
 }
+
+export const fetchPlayback = (day: string, vessels: string[]) => {
+  const query = new URLSearchParams({ day });
+  vessels.forEach((vessel) => query.append("vessel", vessel));
+  return getJson<VesselDay[]>(`/api/playback?${query}`);
+};
 
 export type ImportResult =
   | { status: "imported"; dataset: Dataset }

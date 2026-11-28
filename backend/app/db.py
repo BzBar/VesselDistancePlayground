@@ -309,6 +309,24 @@ def track(path: Path, dataset_id: int) -> tuple[list[int], list[float], list[flo
     return tuple(map(list, zip(*rows))) if rows else ([], [], [])
 
 
+def playback(path: Path, vessels: list[str], start: int, end: int) -> list[dict]:
+    """Each vessel's positions in [start, end), plus one on each side for interpolation."""
+    result = []
+    with connect(path) as connection:
+        keep = "AND p.spike = 0" if exclude_spikes(connection) else ""
+        source = f"FROM datasets d JOIN points p ON p.dataset_id = d.id WHERE d.vessel = ? {keep}"
+        columns = "p.ts, p.lat, p.lon, p.speed, p.heading"
+        for vessel in vessels:
+            first, last, name = connection.execute(f"SELECT MIN(p.ts), MAX(p.ts), MIN(d.vessel) {source}", (vessel,)).fetchone()
+            if first is None or last < start or first >= end:
+                continue  # not active on this day
+            before = connection.execute(f"SELECT {columns} {source} AND p.ts < ? ORDER BY p.ts DESC LIMIT 1", (vessel, start)).fetchall()
+            inside = connection.execute(f"SELECT {columns} {source} AND p.ts >= ? AND p.ts < ? ORDER BY p.ts", (vessel, start, end)).fetchall()
+            after = connection.execute(f"SELECT {columns} {source} AND p.ts >= ? ORDER BY p.ts LIMIT 1", (vessel, end)).fetchall()
+            result.append({"vessel": name, "first_ts": first, "last_ts": last, "points": before + inside + after})
+    return result
+
+
 def revision(path: Path) -> int:
     with connect(path) as connection:
         return int(connection.execute("SELECT value FROM app_meta WHERE key = 'revision'").fetchone()[0])

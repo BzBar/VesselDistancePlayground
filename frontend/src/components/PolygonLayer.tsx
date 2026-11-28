@@ -1,9 +1,10 @@
+import { memo } from "react";
 import { Polygon, Tooltip } from "react-leaflet";
 
 import type { Location, Overlap } from "../lib/api";
 import { toLatLngs } from "../lib/geometry";
 
-export default function PolygonLayer({ locations, overlaps }: { locations: Location[]; overlaps: Overlap[] }) {
+function PolygonLayer({ locations, overlaps }: { locations: Location[]; overlaps: Overlap[] }) {
   return (
     <>
       {locations.map((location) => (
@@ -30,3 +31,5 @@ export default function PolygonLayer({ locations, overlaps }: { locations: Locat
     </>
   );
 }
+
+export default memo(PolygonLayer);

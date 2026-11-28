@@ -8,9 +8,12 @@ import LeftPanel from "./components/LeftPanel";
 import QualityReport from "./components/QualityReport";
 import { useToast } from "./components/Toasts";
 import { fetchHealth, SERVER_DOWN } from "./lib/api";
+import { createClock, useClock } from "./lib/clock";
 import { vesselColors } from "./lib/colors";
 import { NO_FILTERS, visibleIds, visibleRoutes } from "./lib/filters";
+import { dayOf } from "./lib/playback";
 import { useLocations } from "./lib/useLocations";
+import { usePlayback } from "./lib/usePlayback";
 import { useResults, useRouteLines, type Mode } from "./lib/useResults";
 import { useTelemetry } from "./lib/useTelemetry";
 import AdminLock from "./views/AdminLock";
@@ -50,6 +53,25 @@ export default function App() {
       : spatial.overlaps.length
         ? "Locations overlap. Fix their shapes in Admin."
         : "";
+
+  const [clock] = useState(createClock);
+  const [playbackWanted, setPlaybackWanted] = useState(false);
+  const visible = telemetry.datasets.filter((d) => visibleIds(telemetry.datasets, filters).has(d.id));
+  const playbackOpen = playbackWanted && visible.length > 0;
+  const day = useClock(clock, (s) => s.day);
+  const dayRange = visible.length
+    ? { first: dayOf(Math.min(...visible.map((d) => d.start_ts))), last: dayOf(Math.max(...visible.map((d) => d.end_ts))) }
+    : { first: "", last: "" };
+  const vesselList = [...new Set(visible.map((d) => d.vessel))].join("\n");
+  const vesselDays = usePlayback(playbackOpen ? day : "", vesselList, spatialInputs);
+
+  function togglePlayback() {
+    if (playbackOpen) return setPlaybackWanted(false);
+    const start = Math.min(...visible.map((d) => d.start_ts));
+    // Start where the data starts, not at midnight.
+    clock.set({ day: dayOf(start), t: start, playing: false });
+    setPlaybackWanted(true);
+  }
 
   async function calculateNow(wanted: Mode = mode) {
     if (!(await run(wanted))) return;
@@ -141,11 +163,19 @@ export default function App() {
             blocked={blocked}
             calculating={calculating}
             onCalculate={() => calculateNow()}
+            canPlay={visible.length > 0}
+            playing={playbackOpen}
+            onPlayback={togglePlayback}
             >
               {filterPanel}
             </LeftPanel>
           )}
           <MapView
+            playback={
+              playbackOpen && tab === "Map"
+                ? { clock, vessels: vesselDays, range: dayRange, onClose: () => setPlaybackWanted(false) }
+                : null
+            }
             locations={spatial.locations}
             focus={spatial.focus}
             overlaps={spatial.overlaps}
@@ -164,7 +194,7 @@ export default function App() {
             dataKey={dataKey}
             onView={telemetry.setView}
           />
-          {tab === "Map" && telemetry.report && (
+          {tab === "Map" && telemetry.report && !playbackOpen && (
             <QualityReport
               dataset={telemetry.report}
               excludeSpikes={telemetry.excludeSpikes}
