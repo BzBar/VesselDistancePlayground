@@ -14,11 +14,10 @@
 ## งานรอบหน้า
 1. บน Windows: `python build.py` แล้วไล่ "Windows test checklist" ใน `README.md` ผ่านแล้วจึงติ๊ก ticket 14
 2. ลองไฟล์ telemetry และ shapefile จริง แก้ parser ถ้ารูปแบบต่างจากที่ตั้งไว้
-3. push ขึ้น GitHub เมื่อเจ้าของโปรเจกต์สั่ง (merge "Initial commit" ของ `origin/main` ก่อน ดู Caveats)
-4. ให้เจ้าของโปรเจกต์ยืนยันค่าในหัวข้อ "ค่าเสนอ (แก้ได้)" ของ `tickets/00-decisions.md`
-5. ถ้า Playback กระตุกกับข้อมูลจริง: ปรับการวาดใน `TrackPoints.tsx` เช่น วาดใหม่เฉพาะเมื่อชุดจุดเปลี่ยน หรือ cache ตัวอักษร
-6. ยังไม่ได้ตรวจ: เปิด CSV ใน Excel จริง, ลากวางไฟล์ด้วยเมาส์จริง, กราฟเมื่อมีหลาย route
-7. ก่อนแจกจ่าย: ตรวจเงื่อนไขการใช้ tile ของ Esri และ OpenSeaMap
+3. ให้เจ้าของโปรเจกต์ยืนยันค่าในหัวข้อ "ค่าเสนอ (แก้ได้)" ของ `tickets/00-decisions.md`
+4. ถ้า Playback กระตุกกับข้อมูลจริง: ปรับการวาดใน `TrackPoints.tsx` เช่น วาดใหม่เฉพาะเมื่อชุดจุดเปลี่ยน หรือ cache ตัวอักษร
+5. ยังไม่ได้ตรวจ: เปิด CSV ใน Excel จริง, ลากวางไฟล์ด้วยเมาส์จริง, กราฟเมื่อมีหลาย route
+6. ก่อนแจกจ่าย: ตรวจเงื่อนไขการใช้ tile ของ Esri และ OpenSeaMap
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -111,8 +110,8 @@
 - `run.py` ยังไม่เคยรันบน Windows
 - Basemap เปลี่ยนจาก CARTO (ขึ้นลายน้ำ "API KEY REQUIRED") เป็น Esri Gray Canvas ซึ่งโหลดได้โดยไม่ใช้ key ต้องตรวจเงื่อนไขการใช้งานก่อนแจกจ่าย
 - แผนที่แสดงด้วย Web Mercator (ค่าเริ่มต้นของ Leaflet) ส่วนพิกัดข้อมูลเป็น WGS 84
-- git: branch `main`, remote `origin` = https://github.com/BzBar/VesselDistancePlayground.git **ยังไม่ push** (รอ progress มากกว่านี้ และให้ถามก่อน)
-  - `origin/main` มี "Initial commit" (`LICENSE`, `README.md`) ประวัติไม่ต่อกับของเรา ก่อน push ครั้งแรกต้อง merge ด้วย `--allow-unrelated-histories` ห้าม force push
+- git: push `main` ขึ้น `origin` (https://github.com/BzBar/VesselDistancePlayground.git) ครั้งแรกเมื่อ 2026-11-29 ตามคำสั่งเจ้าของโปรเจกต์ ครั้งต่อไป push เมื่อสั่งเท่านั้น ห้าม force push
+  - merge "Initial commit" ของ `origin/main` แล้ว: ได้ `LICENSE` (MIT), ใช้ `README.md` ของเรา; ก่อน push รัน test ผ่าน pytest 126, vitest 35
 - มีข้อมูลจำลองใน `data_mockup/` ยังไม่มีไฟล์จริง รูปแบบไฟล์จริงอาจทำให้ต้องแก้ parser
 - 2026-11-29: อัปเดต ticket ตาม mockup และเปลี่ยนกฎ spike เป็น reported หรือ implied speed > 50 kn
 - ค่าในหัวข้อ "ค่าเสนอ (แก้ได้)" ของ `00-decisions.md` ยังไม่ได้ยืนยันรายข้อ
