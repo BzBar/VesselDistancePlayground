@@ -35,6 +35,17 @@ def test_foreign_host_header_is_rejected(tmp_path):
     assert response.status_code == 400
 
 
+def test_json_body_without_content_type_cannot_unlock_admin(tmp_path):
+    # A web page can send this cross-origin without a CORS preflight.
+    client = client_for(tmp_path)
+
+    response = client.post("/api/admin/unlock", content=json.dumps({"passphrase": "changeme"}))
+
+    assert "content-type" not in response.request.headers
+    assert response.status_code == 422
+    assert client.get("/api/admin").json() == {"unlocked": False}
+
+
 def test_serves_built_frontend(tmp_path):
     dist = tmp_path / "dist"
     dist.mkdir()
