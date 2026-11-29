@@ -1,11 +1,11 @@
 import { ChartColumn, ChevronDown, ChevronRight, Download } from "lucide-react";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import DistanceChart from "../components/DistanceChart";
 import type { Distances, Results, RouteResult } from "../lib/api";
 import { fixed } from "../lib/format";
 import { formatTime } from "../lib/health";
-import { byVessel, downloadText, legsCsv, routesCsv, totals } from "../lib/summary";
+import { byVessel, legsCsv, routesCsv, totals } from "../lib/summary";
 import Placeholder from "./Placeholder";
 
 const FLAGS: Record<string, string> = { signal_gap: "Signal gap > 2 h", single_visit: "Single visit" };
@@ -70,6 +70,25 @@ function Card({ label, value, unit }: { label: string; value: string; unit?: str
   );
 }
 
+/** A real link, so the browser treats the download as the user's own action. */
+function CsvLink({ label, filename, text }: { label: string; filename: string; text: string | null }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (text === null) {
+      setUrl(undefined);
+      return;
+    }
+    const next = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [text]);
+  return (
+    <a href={url} download={filename} aria-disabled={!url} className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1 aria-disabled:opacity-50">
+      <Download size={14} aria-hidden /> {label}
+    </a>
+  );
+}
+
 interface Props {
   results: Results | null;
   routes: RouteResult[]; // after filtering
@@ -103,14 +122,7 @@ export default function SummaryView({ results, routes, filters, calculating, onR
               ["Legs CSV", "legs", legsCsv],
             ] as const
           ).map(([label, name, build]) => (
-            <button
-              key={name}
-              disabled={!routes.length}
-              onClick={() => downloadText(`${name}_${results.mode}.csv`, build(routes))}
-              className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1 disabled:opacity-50"
-            >
-              <Download size={14} aria-hidden /> {label}
-            </button>
+            <CsvLink key={name} label={label} filename={`${name}_${results.mode}.csv`} text={routes.length ? build(routes) : null} />
           ))}
         </div>
 

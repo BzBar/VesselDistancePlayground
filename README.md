@@ -19,6 +19,9 @@ Options: `--no-browser`, `--port 9000` (default 8765; another free port is used 
 python run.py test
 ```
 
+## Sample data
+`data_mockup/` holds the location shapefile and vessel CSV files: `MV_NauticalStar` (with deliberate bad rows), `MV_SeaSwift` (several Port-Port trips), `MV_CrewRunner` (several LQ-LQ trips) and `MV_GulfTrader` (two months, one trip across the month end). Expected results are in `tickets/00-mockup-expected.md`.
+
 ## Frontend development
 Run `python run.py --no-browser` in one terminal and `npm run dev` inside `frontend/` in another.
 
@@ -38,8 +41,9 @@ The window needs the Microsoft Edge WebView2 Runtime (part of current Windows 10
 - [ ] Month = 286.835 / 286.818 Nm, Port-Port the same, LQ-LQ = 40.897 / 40.897 Nm
 - [ ] Routes CSV, Legs CSV, locations CSV and GeoJSON download; CSV opens in Excel with Thai text intact
 - [ ] Overwrite and delete confirmation dialogs appear
-- [ ] Draw, edit (add and remove a vertex) and save a polygon
+- [ ] Draw, move, edit (add and remove a vertex) and save a polygon
 - [ ] Playback: play, play backward, 60x, Auto-Follow; every point in the interval shows `hh:mm 3.5 knt`
+- [ ] With internet: the Light and Dark vector basemap renders in the app window
 - [ ] Without internet: background is blank, everything else works
 - [ ] Close the window: the process leaves Task Manager
 - [ ] Reopen, and replace the `.exe` with a rebuilt one: data and basemap choice are kept
@@ -62,4 +66,10 @@ The window needs the Microsoft Edge WebView2 Runtime (part of current Windows 10
 Set `VDP_DATA_DIR` to use another folder. Never commit real vessel data.
 
 ## Basemaps
-Tiles are loaded online from Esri ArcGIS Online and OpenSeaMap. Without internet the background is blank and the app keeps working. Check the providers' terms of use before distributing the app.
+Maps are loaded online. Without internet the background is blank and the app keeps working. The credits shown on the map are required; do not remove them.
+
+| Basemap | Source | Licence / credit |
+|---|---|---|
+| Light, Dark | [OpenFreeMap](https://openfreemap.org) vector styles `positron`, `dark` (needs WebGL 2) | OpenFreeMap, © OpenMapTiles, data from OpenStreetMap |
+| Satellite / Nautical | [EOxCloudless](https://cloudless.eox.at) 2016 raster | CC BY 4.0. Use the 2016 layer only: later years are non-commercial |
+| Seamark overlay | [OpenSeaMap](https://www.openseamap.org) | CC BY-SA 2.0 |

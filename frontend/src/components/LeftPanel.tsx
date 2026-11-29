@@ -42,7 +42,7 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
 
   return (
     <SidePanel open={open} onToggle={onToggle} label="Workflow">
-          <Step number={1} title="Import Telemetry">
+          <Step number={1} title="Import Vessel Position">
             <label
               onDrop={(event) => {
                 event.preventDefault();
@@ -74,7 +74,7 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
                       title="Show Data Quality Report"
                       className="flex w-full items-center gap-2 rounded-md bg-slate-100 px-2 py-1 text-left hover:bg-slate-200"
                     >
-                      <span className="flex-1 truncate">
+                      <span className="min-w-0 flex-1 wrap-anywhere">
                         {d.vessel} <span className="font-mono tabular-nums">{d.month}</span>
                       </span>
                       <span className="shrink-0 font-mono tabular-nums">{d.retained.toLocaleString("en-US")} pts</span>

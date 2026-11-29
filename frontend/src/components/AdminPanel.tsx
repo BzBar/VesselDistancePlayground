@@ -87,7 +87,7 @@ export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) 
           <p className="mb-1">Edit their shapes. Calculation stays disabled until none overlap.</p>
           <ul>
             {overlaps.map(({ ids, names }) => (
-              <li key={ids.join("-")} className="font-mono">{names[0]} ↔ {names[1]}</li>
+              <li key={ids.join("-")} className="font-mono wrap-anywhere">{names[0]} ↔ {names[1]}</li>
             ))}
           </ul>
         </section>
@@ -103,10 +103,10 @@ export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) 
         <ul aria-label="Locations" className="max-h-60 space-y-1 overflow-y-auto text-xs">
           {locations.map((location) => (
             <li key={location.id} className="flex items-center justify-between gap-2 rounded-md bg-slate-100 px-2 py-1">
-              <span className="truncate">
+              <span className="min-w-0 wrap-anywhere">
                 {location.name_cal} <span className="text-slate-500">{location.loc_type}</span>
               </span>
-              <button aria-label={`Edit ${location.name_cal}`} onClick={() => spatial.edit(location)}>
+              <button className="shrink-0" aria-label={`Edit ${location.name_cal}`} onClick={() => spatial.edit(location)}>
                 <Pencil size={14} />
               </button>
             </li>

@@ -31,7 +31,7 @@ export default function LocationForm({ draft, onChange, onSave, onCancel }: Prop
   return (
     <form aria-label="Location details" onSubmit={submit} className="space-y-2 rounded-xl border border-action bg-white p-3 text-sm">
       <h2 className="font-semibold">{draft.id === undefined ? "New location" : "Edit location"}</h2>
-      <p className="text-xs text-slate-500">Drag vertices to reshape. Drag a midpoint to add one, right-click a vertex to remove it.</p>
+      <p className="text-xs text-slate-500">Drag inside the shape to move it. Drag vertices to reshape. Drag a midpoint to add one, right-click a vertex to remove it.</p>
       {field("name", "Name")}
       {field("loc_type", "LocType", "loc-types")}
       {field("name_cal", "Name_Cal")}

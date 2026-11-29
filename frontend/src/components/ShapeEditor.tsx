@@ -57,11 +57,19 @@ export default function ShapeEditor({ drawing, draft, onDrawn, onReshaped }: Pro
   useEffect(() => {
     if (key === undefined || !geometry.current) return;
     const layer = L.polygon(toLatLngs(geometry.current), STYLE).addTo(map);
-    // Drag vertices, drag a midpoint to add one, right-click a vertex to remove it.
-    layer.pm.enable({ allowSelfIntersection: true });
+    // Drag the inside to move, drag a vertex or midpoint to reshape, right-click a vertex to remove it.
+    const handles = () => layer.pm.enable({ allowSelfIntersection: true });
+    // Before the handles: enabling layer drag afterwards would remove them.
+    layer.pm.enableLayerDrag();
+    handles();
     const changed = () => callbacks.current.onReshaped(geometryOf(layer));
     layer.on("pm:edit pm:vertexadded pm:vertexremoved pm:markerdragend", changed);
+    layer.on("pm:dragend", () => {
+      handles(); // Geoman leaves them behind when the whole layer moves
+      changed();
+    });
     return () => {
+      layer.pm.disableLayerDrag();
       layer.pm.disable();
       layer.remove();
     };

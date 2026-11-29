@@ -99,6 +99,9 @@ const chooseFile = (name: string) =>
   fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], name)] } });
 
 beforeEach(() => {
+  // jsdom has no object URLs.
+  URL.createObjectURL = () => "blob:csv";
+  URL.revokeObjectURL = () => {};
   imported = false;
   shapesImported = false;
   excludeSpikes = true;
@@ -139,6 +142,7 @@ describe("app shell", () => {
   it("collapses and expands the 3-step panel", () => {
     renderApp();
     expect(screen.getByRole("complementary", { name: "Workflow" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Import Vessel Position/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Collapse panel" }));
     expect(screen.queryByRole("complementary", { name: "Workflow" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Expand panel" }));
@@ -333,7 +337,14 @@ describe("app shell", () => {
     const filters = within(screen.getByRole("complementary", { name: "Result filters" }));
     fireEvent.click(await filters.findByRole("checkbox", { name: "MV A" }));
     expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("0");
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Routes CSV" }).disabled).toBe(true);
+    // Nothing to export: no address to download from.
+    expect(screen.getByText("Routes CSV").closest("a")!.getAttribute("href")).toBeNull();
+    fireEvent.click(filters.getByRole("checkbox", { name: "MV A" }));
+    for (const [label, file] of [["Routes CSV", "routes_LQ-LQ.csv"], ["Legs CSV", "legs_LQ-LQ.csv"]]) {
+      const link = screen.getByRole("link", { name: label });
+      expect([link.getAttribute("download"), link.getAttribute("href")]).toEqual([file, "blob:csv"]);
+    }
+    fireEvent.click(filters.getByRole("checkbox", { name: "MV A" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Calculate again" }));
     await vi.waitFor(() => expect(screen.queryByText("Stale")).toBeNull());
