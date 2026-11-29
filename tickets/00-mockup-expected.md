@@ -2,7 +2,7 @@
 
 ใช้เป็น fixture ของ test ตัวเลขคำนวณแยกจากโค้ดแอป (WGS84 Vincenty) ตามกฎใน `00-decisions.md` เทียบด้วยค่าคลาดเคลื่อน ±0.01 Nm
 
-ห้ามรัน `generate_mock_data.py` ระหว่าง test เพราะจะเขียนทับไฟล์
+ห้ามรัน `generate_mock_data.py` ระหว่าง test เพราะจะเขียนทับไฟล์ CSV (สคริปต์ไม่เขียนทับ `locations.*` ที่มีอยู่แล้ว)
 
 ## Telemetry: `MV_NauticalStar_2026_10.csv`
 
@@ -66,10 +66,43 @@ UTF-8, comma, เวลา `YYYY-MM-DD HH:mm:ss`, เรือ `MV_NauticalStar`
 
 1 trip `Route_MV_NauticalStar_2026_10_LQ_1`, 10-01 21:00 ถึง 10-02 12:00, LQ_ERW -> PLT_A -> PLT_B -> LQ_ERW, actual 40.897, segmental 40.897, deviation 0.000
 
+## เรือจำลองเพิ่มเติม
+
+ตำแหน่งทุก 10 นาที, เส้นโค้งและส่าย, ความเร็วไม่เกิน 12 kn, ไม่มีแถวถูกตัด ไม่มี spike และไม่มี gap, ใช้ polygon ชุดเดียวกัน (test: `backend/tests/test_mock_vessels.py`)
+
+| ไฟล์ | แถว | สถานการณ์ | Month | Port-Port | LQ-LQ |
+|---|---|---|---|---|---|
+| `MV_SeaSwift_2026_10.csv` | 604 | Port -> PLT_A -> PLT_B -> Port 3 เที่ยว | 1 | 3 | 0 (เตือน) |
+| `MV_CrewRunner_2026_10.csv` | 171 | รับส่ง LQ <-> platform | 1 | 0 (เตือน) | 4 |
+| `MV_GulfTrader_2026_10.csv` | 144 | เที่ยวคร่อมสิ้นเดือน | 1 | 2 (รวมสองไฟล์) | 2 (รวมสองไฟล์) |
+| `MV_GulfTrader_2026_11.csv` | 241 | ส่วนต่อจากไฟล์ ต.ค. | 1 | | |
+
+`unique_fk` ด้านล่างตัด `Route_MV_` ออก ระยะเป็น Nm ตรวจซ้ำด้วยสคริปต์ Vincenty ที่ไม่ใช้โค้ดแอป ตรงกันทุกค่าถึง 3 ตำแหน่ง
+
+| โหมด | Route | Visit | Actual | Segmental | Deviation % |
+|---|---|---|---|---|---|
+| Month | CrewRunner_2026_10 | LQ A LQ B LQ A B LQ B LQ | 164.228 | 139.893 | 17.39 |
+| Month | GulfTrader_2026_10 | PORT LQ A LQ | 155.377 | 148.218 | 4.83 |
+| Month | GulfTrader_2026_11 | PORT B LQ PORT | 325.945 | 276.599 | 17.84 |
+| Month | SeaSwift_2026_10 | PORT A B PORT A B PORT A B PORT | 990.304 | 839.511 | 17.96 |
+| Port-Port | GulfTrader_2026_10_Port_1 (ออก 31 ต.ค. ถึง 1 พ.ย.) | PORT LQ A LQ PORT | 293.781 | 271.178 | 8.33 |
+| Port-Port | GulfTrader_2026_11_Port_1 | PORT B LQ PORT | 325.945 | 276.599 | 17.84 |
+| Port-Port | SeaSwift_2026_10_Port_1 | PORT A B PORT | 287.732 | 279.837 | 2.82 |
+| Port-Port | SeaSwift_2026_10_Port_2 | PORT A B PORT | 321.069 | 279.837 | 14.73 |
+| Port-Port | SeaSwift_2026_10_Port_3 | PORT A B PORT | 381.503 | 279.837 | 36.33 |
+| LQ-LQ | CrewRunner_2026_10_LQ_1 | LQ A LQ | 26.055 | 25.257 | 3.16 |
+| LQ-LQ | CrewRunner_2026_10_LQ_2 | LQ B LQ | 42.638 | 36.869 | 15.65 |
+| LQ-LQ | CrewRunner_2026_10_LQ_3 | LQ A B LQ | 57.530 | 40.897 | 40.67 |
+| LQ-LQ | CrewRunner_2026_10_LQ_4 | LQ B LQ | 38.004 | 36.869 | 3.08 |
+| LQ-LQ | GulfTrader_2026_10_LQ_1 | LQ A LQ | 29.445 | 25.257 | 16.58 |
+| LQ-LQ | GulfTrader_2026_10_LQ_2 (ออก 31 ต.ค. ถึง 2 พ.ย.) | LQ PORT B LQ | 338.430 | 276.599 | 22.35 |
+
+เมื่อ import ร่วมกับ `MV_NauticalStar` จะมี route ของ NauticalStar เพิ่มตามหัวข้อด้านบน
+
 ## กรณีที่ mockup ไม่ครอบคลุม (ticket ต้องสร้าง fixture เอง)
 
 - `A -> None -> A` และ trip Port เดิมไปกลับโดยไม่ผ่านที่อื่น (segmental 0, % `N/A`)
-- หลาย trip ต่อโหมด และ trip ข้ามเดือน
+- (หลาย trip และ trip ข้ามเดือน มีในเรือจำลองเพิ่มเติมแล้ว)
 - Gap > 2 ชม.
 - Spike ที่ implied speed > 50 แต่ reported ปกติ และจุดแรกของไฟล์เป็นจุดเสีย
 - Delimiter tab/semicolon, cp874, `DD/MM/YYYY`, เวลาที่มี offset, ไฟล์หลายเรือหรือหลายเดือน

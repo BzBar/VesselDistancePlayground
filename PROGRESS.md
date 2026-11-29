@@ -6,18 +6,19 @@
 
 ## สถานะล่าสุด (checkpoint 2026-11-29)
 - ticket 01-13 เสร็จ, ticket 14 โค้ดเสร็จแต่ยังรอทดสอบบน Windows, ปรับ Playback ตามคำขอหลัง ticket 13 แล้ว (เจ้าของโปรเจกต์ลองแล้วและยอมรับ)
-- ผล test รอบสุดท้าย (macOS): `python3 run.py test` ผ่าน **pytest 126, vitest 35**; `npm run build` ผ่าน (JS 1.23 MB)
+- ผล test รอบสุดท้าย (macOS): `python3 run.py test` ผ่าน **pytest 126, vitest 37**; `npm run build` ผ่าน (JS 2.30 MB + worker 0.52 MB)
   - pytest มี warning 2 รายการ: Starlette แจ้งเลิกใช้ `httpx` ใน TestClient และ test ที่ตั้งใจให้ port ชน
 - ไบนารี macOS จาก `build.py` สร้างก่อนการปรับ Playback ล่าสุด ต้อง build ใหม่ถ้าจะใช้
 - รันบนเครื่อง: `python3 run.py` (http://127.0.0.1:8765), รหัส Admin `changeme`
 
 ## งานรอบหน้า
+0. เจ้าของโปรเจกต์ลอง Legs CSV ใน Chrome ของตัวเอง
 1. บน Windows: `python build.py` แล้วไล่ "Windows test checklist" ใน `README.md` ผ่านแล้วจึงติ๊ก ticket 14
 2. ลองไฟล์ telemetry และ shapefile จริง แก้ parser ถ้ารูปแบบต่างจากที่ตั้งไว้
 3. ให้เจ้าของโปรเจกต์ยืนยันค่าในหัวข้อ "ค่าเสนอ (แก้ได้)" ของ `tickets/00-decisions.md`
 4. ถ้า Playback กระตุกกับข้อมูลจริง: ปรับการวาดใน `TrackPoints.tsx` เช่น วาดใหม่เฉพาะเมื่อชุดจุดเปลี่ยน หรือ cache ตัวอักษร
 5. ยังไม่ได้ตรวจ: เปิด CSV ใน Excel จริง, ลากวางไฟล์ด้วยเมาส์จริง, กราฟเมื่อมีหลาย route
-6. ก่อนแจกจ่าย: ตรวจเงื่อนไขการใช้ tile ของ Esri และ OpenSeaMap
+6. บน Windows: ตรวจว่า vector basemap (Light/Dark) แสดงในหน้าต่าง pywebview
 
 ## Slice 1: นำเข้าข้อมูลและเห็นเส้นทาง
 - [x] 01 โครงแอปครบวงจร (ยกเว้นการทดสอบบน Windows)
@@ -105,10 +106,23 @@
   - ตรวจแล้ว: pytest 126, vitest 35; Chrome headless กับ mockup บน basemap Light และ Dark
   - ความลื่นขณะเล่น (21 ลำ, 1 จุด/นาที, headless): interval 1 ชม. ~60 fps, 6 ชม. ~20 fps, 24 ชม. ~9 fps (ตัวเลข ticket 13 เรื่องเฟรมใช้กับแบบเส้นเดิม)
   - ข้อมูลถี่ ตัวอักษรจะทับกัน (ตั้งใจแสดงครบ) ให้ซูมเข้าหรือลด interval
+- [x] 2026-11-29 เปลี่ยน basemap จาก Esri เป็นแหล่งสัญญาอนุญาตเสรี: OpenFreeMap (Light/Dark), EOxCloudless 2016 + OpenSeaMap (Satellite/Nautical)
+  - ไฟล์ใหม่: `frontend/src/components/VectorBasemap.tsx`, `VectorBasemap.test.tsx`
+  - ไฟล์ที่แก้: `lib/basemaps.ts`, `views/MapView.tsx`, `package.json` (+lock; เพิ่ม `maplibre-gl` 6.18.0, `@maplibre/maplibre-gl-leaflet`; ไม่ใช้ 5.x เพราะ GHSA-jrc7-96c5-q579), `README.md`, `tickets/00-decisions.md`
+  - ตรวจแล้ว: pytest 126, vitest 37; `npm run build` JS 2.30 MB (gzip 672 kB) + worker 0.52 MB จากเดิม 1.23 MB; `npm audit` 0; Chrome headless (SwiftShader) กับ mockup: basemap 3 แบบพร้อม credit, ไม่มี request ไป arcgisonline, เส้น/polygon/playback อยู่เหนือ basemap, บล็อก tile แล้วยังใช้งานได้และมี toast เดียว
+  - ยังไม่ได้ตรวจ: หน้าต่าง pywebview/WebView2 บน Windows, `build.py` หลังเปลี่ยน, เครื่องที่ไม่มี WebGL 2 (ทดสอบด้วย unit test เท่านั้น แสดง toast ให้เลือก Satellite / Nautical)
+  - credit ของ Satellite / Nautical ยาว ทับแถบ scale เล็กน้อยที่ความกว้าง 1400 px
+
+- [x] 2026-11-29 แผงซ้าย, ย้าย polygon, Legs CSV และข้อมูลจำลองเพิ่ม
+  - ไฟล์: `SidePanel.tsx` (360px), `FilterPanel.tsx`, `LeftPanel.tsx`, `AdminPanel.tsx`, `ShapeEditor.tsx`, `LocationForm.tsx`, `SummaryView.tsx`, `lib/summary.ts`, `data_mockup/generate_mock_data.py` + CSV ใหม่ 4 ไฟล์, `ShapeEditor.test.tsx`, `test_mock_vessels.py`, `App.test.tsx`
+  - Legs CSV: ทำซ้ำไม่ได้ (Chrome headless โปรไฟล์ชั่วคราว ดาวน์โหลดได้ทั้งกดเดี่ยวและกดต่อจาก Routes CSV, `legsCsv` กับผลคำนวณจริงใน server ที่เปิดอยู่ก็สร้างได้) จึง**ยังไม่ทราบสาเหตุ** เปลี่ยนสองปุ่มเป็นลิงก์ `<a download>` ตามแผน **รอเจ้าของโปรเจกต์ยืนยันใน Chrome ของตัวเอง** ถ้ายังไม่ได้ ให้ดู `chrome://settings/content/automaticDownloads` ว่าบล็อก `127.0.0.1:8765` หรือไม่
+  - ย้าย polygon: Geoman 2.20.8 ไม่เปิด layer drag ในโหมดแก้ polygon เอง ต้องเรียก `enableLayerDrag()` ก่อน `enable()` และสร้าง vertex handle ใหม่หลังลาก
+  - ตรวจแล้ว: pytest 131, vitest 38; `npm run build` ผ่าน; Chrome headless: ไม่ล้นแผงกับชื่อยาวมาก, ย้ายแล้วแก้ vertex บันทึกและอยู่หลัง reload, ดาวน์โหลด CSV สองไฟล์ต่อกัน, ไฟล์จำลองใหม่ import ครบ; `MV_NauticalStar` และ `locations.*` ไม่เปลี่ยน
+  - ยังไม่ได้ตรวจ: ดาวน์โหลดในหน้าต่าง pywebview, ลาก polygon ด้วยจอสัมผัส
 
 ## Caveats
 - `run.py` ยังไม่เคยรันบน Windows
-- Basemap เปลี่ยนจาก CARTO (ขึ้นลายน้ำ "API KEY REQUIRED") เป็น Esri Gray Canvas ซึ่งโหลดได้โดยไม่ใช้ key ต้องตรวจเงื่อนไขการใช้งานก่อนแจกจ่าย
+- Basemap ใช้บริการฟรีของ OpenFreeMap, EOX และ OpenSeaMap ไม่มีการรับประกันความพร้อมใช้งาน ใช้เฉพาะ EOxCloudless ปี 2016 (ปีหลังห้ามใช้เชิงพาณิชย์)
 - แผนที่แสดงด้วย Web Mercator (ค่าเริ่มต้นของ Leaflet) ส่วนพิกัดข้อมูลเป็น WGS 84
 - git: push `main` ขึ้น `origin` (https://github.com/BzBar/VesselDistancePlayground.git) ครั้งแรกเมื่อ 2026-11-29 ตามคำสั่งเจ้าของโปรเจกต์ ครั้งต่อไป push เมื่อสั่งเท่านั้น ห้าม force push
   - merge "Initial commit" ของ `origin/main` แล้ว: ได้ `LICENSE` (MIT), ใช้ `README.md` ของเรา; ก่อน push รัน test ผ่าน pytest 126, vitest 35

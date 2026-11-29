@@ -60,11 +60,3 @@ export const legsCsv = (routes: RouteResult[]) =>
       r.legs.map((leg, i) => [r.unique_fk, r.vessel, i + 1, leg.from, leg.to, formatTime(leg.start_ts), formatTime(leg.end_ts), ...numbers(leg)]),
     ),
   ]);
-
-export function downloadText(filename: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const link = Object.assign(document.createElement("a"), { href: url, download: filename });
-  link.click();
-  // Revoking at once can cancel the download in some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}

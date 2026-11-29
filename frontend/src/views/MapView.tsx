@@ -1,6 +1,6 @@
 import L, { latLngBounds } from "leaflet";
 import { Ship } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 
 import PlaybackDock, { type DayRange } from "../components/PlaybackDock";
@@ -10,6 +10,7 @@ import PolygonLayer from "../components/PolygonLayer";
 import RouteLayer from "../components/RouteLayer";
 import ShapeEditor, { type Draft, type DrawShape } from "../components/ShapeEditor";
 import { useToast } from "../components/Toasts";
+import VectorBasemap from "../components/VectorBasemap";
 import type { Geometry, Location, Overlap, Route, View } from "../lib/api";
 import { BASEMAPS, type Basemap } from "../lib/basemaps";
 import type { Clock } from "../lib/clock";
@@ -116,6 +117,7 @@ export default function MapView(props: Props) {
   const [basemapId, setBasemapId] = useState(savedBasemap);
   const toast = useToast();
   const basemap = BASEMAPS.find((b) => b.id === basemapId)!;
+  const warn = useCallback((message: string) => toast("warning", message), [toast]);
 
   function choose(id: Basemap["id"]) {
     setBasemapId(id);
@@ -132,21 +134,24 @@ export default function MapView(props: Props) {
         center={GULF_OF_THAILAND}
         zoom={6}
         zoomControl={false}
+        maxZoom={19} // a vector layer does not set one
         preferCanvas
         className="h-full w-full"
       >
-        {basemap.layers.map((layer) => (
-          <TileLayer
-            key={layer.url}
-            url={layer.url}
-            attribution={layer.attribution}
-            maxNativeZoom={layer.maxNativeZoom}
-            maxZoom={19}
-            eventHandlers={{
-              tileerror: () => toast("warning", "Basemap tiles are unavailable. Check the internet connection."),
-            }}
-          />
-        ))}
+        {basemap.layers.map((layer) =>
+          layer.type === "vector" ? (
+            <VectorBasemap key={layer.url} url={layer.url} attribution={layer.attribution} onError={warn} />
+          ) : (
+            <TileLayer
+              key={layer.url}
+              url={layer.url}
+              attribution={layer.attribution}
+              maxNativeZoom={layer.maxNativeZoom}
+              maxZoom={19}
+              eventHandlers={{ tileerror: () => warn("Basemap tiles are unavailable. Check the internet connection.") }}
+            />
+          ),
+        )}
         <ZoomControl position="bottomright" />
         <ScaleControl position="bottomleft" imperial={false} />
         <ResizeWatcher />

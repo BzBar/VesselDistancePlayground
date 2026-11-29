@@ -9,7 +9,7 @@ interface Props {
   routeNames: string[]; // unique_fk of the last calculation
 }
 
-const FIELD = "w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs";
+const FIELD = "w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs";
 
 export default function FilterPanel({ colors, filters, onChange, routeNames }: Props) {
   const [search, setSearch] = useState("");
@@ -23,7 +23,7 @@ export default function FilterPanel({ colors, filters, onChange, routeNames }: P
   }
 
   return (
-    <fieldset className="mt-3 space-y-2 text-xs">
+    <fieldset className="mt-3 min-w-0 space-y-2 text-xs">
       <legend className="sr-only">Map filters</legend>
       <input type="search" placeholder="Search vessels" aria-label="Search vessels" value={search} onChange={(e) => setSearch(e.target.value)} className={FIELD} />
       <label className="flex items-center gap-2 font-medium">
@@ -35,19 +35,19 @@ export default function FilterPanel({ colors, filters, onChange, routeNames }: P
         {shown.map((vessel) => (
           <li key={vessel}>
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={!filters.hidden.has(vessel)} onChange={(e) => setHidden([vessel], !e.target.checked)} />
-              <span className="size-2 rounded-full" style={{ background: colors.get(vessel) }} aria-hidden />
-              <span className="truncate">{vessel}</span>
+              <input type="checkbox" className="shrink-0" checked={!filters.hidden.has(vessel)} onChange={(e) => setHidden([vessel], !e.target.checked)} />
+              <span className="size-2 shrink-0 rounded-full" style={{ background: colors.get(vessel) }} aria-hidden />
+              <span className="min-w-0 wrap-anywhere">{vessel}</span>
             </label>
           </li>
         ))}
       </ul>
       <div className="grid grid-cols-2 gap-2">
-        <label>
+        <label className="min-w-0">
           From
           <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => onChange({ ...filters, from: e.target.value })} className={FIELD} />
         </label>
-        <label>
+        <label className="min-w-0">
           To
           <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => onChange({ ...filters, to: e.target.value })} className={FIELD} />
         </label>
@@ -61,6 +61,7 @@ export default function FilterPanel({ colors, filters, onChange, routeNames }: P
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
+                    className="shrink-0"
                     checked={filters.routes.has(name)}
                     onChange={(e) => {
                       const routes = new Set(filters.routes);
@@ -69,7 +70,7 @@ export default function FilterPanel({ colors, filters, onChange, routeNames }: P
                       onChange({ ...filters, routes });
                     }}
                   />
-                  <span className="truncate" title={name}>{name}</span>
+                  <span className="min-w-0 wrap-anywhere">{name}</span>
                 </label>
               </li>
             ))}

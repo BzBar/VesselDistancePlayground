@@ -11,8 +11,10 @@
 - Frontend: React + TypeScript + Vite + Tailwind + Lucide + Leaflet (`react-leaflet`) + ECharts หรือ Recharts
 - Backend: Python + FastAPI + Uvicorn, spatial ใช้ `pyshp`, `shapely`, `pyproj` ห้ามใช้ GDAL/GeoPandas
 - หน้าจอแอปเป็นภาษาอังกฤษ
+- แผงซ้าย (รวมแผง Admin) กว้าง **360px** (แทน 320px ใน spec) ชื่อยาวให้ตัดขึ้นบรรทัดใหม่ ไม่ตัดทิ้งและไม่ล้นแผง, ขั้นที่ 1 ใช้ชื่อ "Import Vessel Position"
 - ต้องลื่นที่ประมาณ 2 ล้านจุด
 - ระบบทำงาน offline ได้ (ฝังไลบรารีและฟอนต์) ส่วน basemap โหลดออนไลน์
+- Basemap ต้องใช้งานได้ตามสัญญาอนุญาตเสรี (เลิกใช้ Esri): Light/Dark = OpenFreeMap vector style (`positron`, `dark`) วาดด้วย MapLibre GL บน Leaflet, Satellite/Nautical = EOxCloudless **ปี 2016 เท่านั้น** (CC BY 4.0 ปีหลังห้ามใช้เชิงพาณิชย์) + OpenSeaMap seamark (CC BY-SA 2.0) และต้องแสดง credit บนแผนที่เสมอ
 - มี `build.py` แต่ไม่ใช้ GitHub Actions เจ้าของโปรเจกต์ build และทดสอบ `.exe` บน Windows เอง
 - Passphrase ของ Admin มีค่าเริ่มต้นในไฟล์ config
 
@@ -36,6 +38,7 @@
 - พิกัดอ้างอิงใช้ centroid ของ polygon เสมอ แก้ Lat/Lon ตรง ๆ ไม่ได้
 - Polygon ห้ามซ้อนทับ ถ้าซ้อนให้รับเข้า ไฮไลต์สีแดง และปิดปุ่ม Calculate จนกว่าจะแก้
 - ต้องมีเครื่องมือวาด กรอก attribute และแก้รูปทรง polygon ในแอป
+- ขณะแก้ไข ลากด้านในรูปเพื่อย้ายทั้ง polygon ได้ และยังไม่บันทึกจนกว่าจะกด Save
 
 ### Playback และ ingestion
 - Playback เลือกดูทีละวัน timeline 00:00-23:59 (UTC+7) มีปุ่มวันก่อน/ถัดไป (แทน timeline รวมทั้งช่วงใน spec)
