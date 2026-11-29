@@ -120,6 +120,11 @@
   - ตรวจแล้ว: pytest 131, vitest 38; `npm run build` ผ่าน; Chrome headless: ไม่ล้นแผงกับชื่อยาวมาก, ย้ายแล้วแก้ vertex บันทึกและอยู่หลัง reload, ดาวน์โหลด CSV สองไฟล์ต่อกัน, ไฟล์จำลองใหม่ import ครบ; `MV_NauticalStar` และ `locations.*` ไม่เปลี่ยน
   - ยังไม่ได้ตรวจ: ดาวน์โหลดในหน้าต่าง pywebview, ลาก polygon ด้วยจอสัมผัส
 
+- [x] 2026-11-30 ความปลอดภัย: ยกขั้นต่ำ FastAPI เป็น 0.132.0 (ปฏิเสธ JSON ที่ไม่มี `Content-Type` กันหน้าเว็บอื่นยิง POST เข้า server ในเครื่อง)
+  - ไฟล์: `backend/requirements.txt`, `backend/tests/test_app.py`
+  - ตรวจแล้ว: pytest 132, vitest 38 (`python3 run.py test`); audit ผ่าน ไม่มีข้อ high/medium
+  - ข้อ low ที่ยังเปิด: ยังไม่มี comment ใน `main.py`, test ครอบเฉพาะ unlock, ไบนารีใน `dist/` ต้อง build ใหม่
+
 ## Caveats
 - `run.py` ยังไม่เคยรันบน Windows
 - Basemap ใช้บริการฟรีของ OpenFreeMap, EOX และ OpenSeaMap ไม่มีการรับประกันความพร้อมใช้งาน ใช้เฉพาะ EOxCloudless ปี 2016 (ปีหลังห้ามใช้เชิงพาณิชย์)
