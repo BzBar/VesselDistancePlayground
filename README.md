@@ -2,17 +2,26 @@
 
 Local-first app for analysing vessel GPS/AIS tracks: import telemetry, manage location polygons, calculate actual and segmental distances, and replay voyages. Work is tracked in `PROGRESS.md` and `tickets/`.
 
-## Requirements
+## Quick start
+Install first:
+- Git (or use GitHub "Code" > "Download ZIP")
 - Python 3.10 or newer
 - Node.js 20.19+ or 22.12+
 
-## Run
 ```
+git clone https://github.com/BzBar/VesselDistancePlayground.git
+cd VesselDistancePlayground
 python run.py          # macOS: python3 run.py
 ```
-The first run creates `.venv`, installs packages (needs internet), builds the frontend, starts a local server and opens the browser. Press Ctrl+C to stop.
+The first run creates `.venv`, installs packages (needs internet), builds the frontend, starts a local server and opens the browser at http://127.0.0.1:8765. Press Ctrl+C to stop.
 
 Options: `--no-browser`, `--port 9000` (default 8765; another free port is used if it is taken).
+
+To try it with the sample data:
+1. Open **Admin** (passphrase `changeme`) and import the four `data_mockup/locations.*` files together.
+2. Go back to **Map**, import a `data_mockup/*.csv` file, then press **Calculate Distances**.
+
+Tested on macOS only. If it fails on Windows, please report the error message.
 
 ## Test
 ```
