@@ -1,6 +1,7 @@
-import type { Distances, RouteResult } from "./api";
+import type { Distances, Results, RouteResult } from "./api";
 import { fixed } from "./format";
 import { formatTime } from "./health";
+import { addDays, dayOf } from "./playback";
 
 export interface Totals {
   routes: number;
@@ -22,10 +23,88 @@ export function totals(routes: RouteResult[]): Totals {
   };
 }
 
-export function byVessel(routes: RouteResult[]) {
+function groupByVessel(routes: RouteResult[]) {
   const groups = new Map<string, RouteResult[]>();
-  routes.forEach((r) => groups.set(r.vessel, [...(groups.get(r.vessel) ?? []), r]));
-  return [...groups].map(([name, list]) => ({ name, ...totals(list) }));
+  routes.forEach((r) => {
+    const key = r.vessel.toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(r);
+  });
+  return [...groups.values()];
+}
+
+export const byVessel = (routes: RouteResult[]) => groupByVessel(routes).map((list) => ({ name: list[0].vessel, ...totals(list) }));
+
+export const DIVISORS = {
+  route: "Days with a route",
+  data: "Days with position data",
+  calendar: "All calendar days",
+};
+export type Divisor = keyof typeof DIVISORS;
+type DayInfo = Pick<Results, "data_days" | "params">;
+
+/** The UTC+7 dates a route covers. A Day or Custom window counts as its own date, even overnight. */
+function routeDays(route: RouteResult): string[] {
+  if (route.day) return [route.day];
+  const days = [];
+  for (let day = dayOf(route.start_ts), last = dayOf(route.end_ts); day <= last; day = addDays(day, 1)) days.push(day);
+  return days;
+}
+
+const monthDays = (month: string) => {
+  const [year, number] = month.split("-").map(Number);
+  const length = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  return Array.from({ length }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+};
+
+/** The divisor for one vessel's routes, or null when the results carry no data dates. */
+function dayCount(routes: RouteResult[], divisor: Divisor, { data_days, params }: DayInfo): number | null {
+  const covered = new Set(routes.flatMap(routeDays));
+  if (divisor === "route") return covered.size;
+  const months = new Set([...covered].map((day) => day.slice(0, 7)));
+  let days: string[];
+  if (divisor === "data") {
+    const dates = data_days?.[routes[0].vessel.toLowerCase()];
+    if (!dates) return null;
+    days = dates.filter((day) => months.has(day.slice(0, 7)));
+  } else {
+    days = [...months].flatMap(monthDays);
+  }
+  return days.filter((day) => (!params?.from_date || day >= params.from_date) && (!params?.to_date || day <= params.to_date)).length;
+}
+
+function withAverages(sum: Totals, days: number | null) {
+  const avgActual = days ? sum.actual / days : null;
+  const avgSegmental = days ? sum.segmental / days : null;
+  return {
+    ...sum,
+    days,
+    avgActual,
+    avgSegmental,
+    avgDeviation: days ? avgActual! - avgSegmental! : null,
+    avgPct: days && sum.segmental > 1e-9 ? ((avgActual! - avgSegmental!) / avgSegmental!) * 100 : null,
+  };
+}
+
+/** Per-day averages per vessel, and overall per vessel-day. */
+export function vesselAverages(routes: RouteResult[], divisor: Divisor, info: DayInfo) {
+  const rows = groupByVessel(routes).map((list) => ({ name: list[0].vessel, ...withAverages(totals(list), dayCount(list, divisor, info)) }));
+  const days = rows.some((r) => r.days === null) || (divisor === "data" && !info.data_days) ? null : rows.reduce((n, r) => n + r.days!, 0);
+  return { rows, all: withAverages(totals(routes), days) };
+}
+export type Averages = ReturnType<typeof vesselAverages>;
+
+/** Total distances per window or departure date, oldest first. */
+export function byDate(routes: RouteResult[]) {
+  const dates = new Map<string, { name: string; actual: number; segmental: number }>();
+  routes.forEach((r) => {
+    const name = r.day ?? dayOf(r.start_ts);
+    const sum = dates.get(name) ?? { name, actual: 0, segmental: 0 };
+    sum.actual += r.actual_nm;
+    sum.segmental += r.segmental_nm;
+    dates.set(name, sum);
+  });
+  return [...dates.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function cell(value: string | number): string {
@@ -59,4 +138,17 @@ export const legsCsv = (routes: RouteResult[]) =>
     ...routes.flatMap((r) =>
       r.legs.map((leg, i) => [r.unique_fk, r.vessel, i + 1, leg.from, leg.to, formatTime(leg.start_ts), formatTime(leg.end_ts), ...numbers(leg)]),
     ),
+  ]);
+
+const rounded = (value: number | null, decimals: number) => (value === null ? "N/A" : Number(fixed(value, decimals)));
+
+export const vesselsCsv = ({ rows, all }: Averages, divisor: Divisor) =>
+  csv([
+    ["VesselName", "Day divisor", "Routes", "Days", "Total actual (Nm)", "Total segmental (Nm)", "Total deviation (Nm)",
+      "Average actual (Nm/day)", "Average segmental (Nm/day)", "Average deviation (Nm/day)", "Average deviation (%)", "Mean route deviation (%)"],
+    ...[...rows, { name: "All vessels", ...all }].map((r) => [
+      r.name, DIVISORS[divisor], r.routes, r.days ?? "N/A",
+      rounded(r.actual, 3), rounded(r.segmental, 3), rounded(r.deviation, 3),
+      rounded(r.avgActual, 3), rounded(r.avgSegmental, 3), rounded(r.avgDeviation, 3), rounded(r.avgPct, 2), rounded(r.averagePct, 2),
+    ]),
   ]);

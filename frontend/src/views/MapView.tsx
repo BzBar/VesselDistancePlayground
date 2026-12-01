@@ -6,16 +6,18 @@ import { MapContainer, ScaleControl, TileLayer, useMap, useMapEvents, ZoomContro
 import PlaybackDock, { type DayRange } from "../components/PlaybackDock";
 import PlaybackHud from "../components/PlaybackHud";
 import PlaybackLayer from "../components/PlaybackLayer";
-import PolygonLayer from "../components/PolygonLayer";
+import PolygonLayer, { type OpenMenu } from "../components/PolygonLayer";
+import PolygonMenu, { type PolygonActions } from "../components/PolygonMenu";
 import RouteLayer from "../components/RouteLayer";
 import ShapeEditor, { type Draft, type DrawShape } from "../components/ShapeEditor";
 import { useToast } from "../components/Toasts";
 import VectorBasemap from "../components/VectorBasemap";
-import type { Geometry, Location, Overlap, Route, View } from "../lib/api";
+import type { Geometry, Location, Overlap, Route, VesselSymbol, View } from "../lib/api";
 import { BASEMAPS, type Basemap } from "../lib/basemaps";
 import type { Clock } from "../lib/clock";
 import { toLatLngs } from "../lib/geometry";
 import type { VesselDay } from "../lib/playback";
+import type { Focus } from "../lib/useLocations";
 
 const GULF_OF_THAILAND: [number, number] = [9.0, 101.0];
 const STORAGE_KEY = "vdp.basemap";
@@ -64,14 +66,19 @@ function ViewSync({ routes, dataKey, onView }: { routes: Route[]; dataKey: strin
   return null;
 }
 
-/** Zoom to the given locations each time the list changes. */
-function FocusLocations({ locations }: { locations: Location[] }) {
+/** Zoom to the given areas each time the list changes. */
+function FocusLocations({ locations }: { locations: Focus[] }) {
   const map = useMap();
   useEffect(() => {
     const bounds = latLngBounds([]);
     locations.forEach((l) => bounds.extend(L.polygon(toLatLngs(l.geometry)).getBounds()));
-    if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: locations[0]?.maxZoom ?? 12 });
   }, [map, locations]);
+  return null;
+}
+
+function CloseOnMove({ onMove }: { onMove: () => void }) {
+  useMapEvents({ movestart: onMove, zoomstart: onMove, resize: onMove });
   return null;
 }
 
@@ -100,11 +107,14 @@ interface Props {
   routes: Route[]; // every dataset line, used to fit the map
   shown: Route[]; // lines to draw after filtering
   colors: Map<string, string>;
+  symbols: VesselSymbol[];
+  onSymbol: (vessel: string) => void;
   dataKey: string; // ids of all datasets
   onView: (view: View) => void;
   locations: Location[];
-  focus: Location[];
+  focus: Focus[];
   onboarding: boolean;
+  actions: PolygonActions | null; // right-click menu of a location; null outside unlocked Admin
   overlaps: Overlap[];
   drawing: DrawShape | null;
   draft: Draft | null;
@@ -118,6 +128,11 @@ export default function MapView(props: Props) {
   const toast = useToast();
   const basemap = BASEMAPS.find((b) => b.id === basemapId)!;
   const warn = useCallback((message: string) => toast("warning", message), [toast]);
+
+  const [menu, setMenu] = useState<Parameters<OpenMenu>[0] | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const admin = props.actions !== null;
+  useEffect(closeMenu, [admin, closeMenu]); // a tab change by keyboard presses nothing outside
 
   function choose(id: Basemap["id"]) {
     setBasemapId(id);
@@ -157,20 +172,23 @@ export default function MapView(props: Props) {
         <ResizeWatcher />
         {!playback && <CursorReadout />}
         {/* The location being edited is drawn by the editor instead. */}
-        <PolygonLayer locations={locations.filter((l) => l.id !== draft?.id)} overlaps={overlaps} />
+        <PolygonLayer locations={locations.filter((l) => l.id !== draft?.id)} overlaps={overlaps} onMenu={admin ? setMenu : undefined} />
+        <CloseOnMove onMove={closeMenu} />
         <ShapeEditor drawing={props.drawing} draft={draft} onDrawn={props.onDrawn} onReshaped={props.onReshaped} />
         <FocusLocations locations={focus} />
         <ViewSync routes={routes} dataKey={dataKey} onView={onView} />
         {playback ? (
-          <PlaybackLayer clock={playback.clock} vessels={playback.vessels} colors={colors} darkMap={basemapId !== "light"} />
+          <PlaybackLayer clock={playback.clock} vessels={playback.vessels} colors={colors} symbols={props.symbols} darkMap={basemapId !== "light"} />
         ) : (
           <RouteLayer routes={shown} colors={colors} />
         )}
       </MapContainer>
 
+      {menu && props.actions && <PolygonMenu key={`${menu.location.id}:${menu.x}:${menu.y}`} {...menu} actions={props.actions} onClose={closeMenu} />}
+
       {playback && (
         <>
-          <PlaybackHud clock={playback.clock} vessels={playback.vessels} colors={colors} />
+          <PlaybackHud clock={playback.clock} vessels={playback.vessels} colors={colors} onSymbol={props.onSymbol} />
           <PlaybackDock clock={playback.clock} range={playback.range} onClose={playback.onClose} />
         </>
       )}

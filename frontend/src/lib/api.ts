@@ -65,6 +65,21 @@ export async function saveExcludeSpikes(value: boolean): Promise<void> {
   if (!response.ok) throw new Error(`Request failed: ${response.status}`);
 }
 
+export interface VesselSymbol {
+  vessel: string;
+  color: string | null; // null: the palette colour
+  shape: "ship" | "arrow" | "triangle" | "circle" | "diamond";
+  size: number;
+  style: "filled" | "outline";
+}
+
+export const fetchSymbols = () => getJson<VesselSymbol[]>("/api/vessel-symbols");
+
+export async function saveSymbol(symbol: VesselSymbol): Promise<void> {
+  const response = await sendJson("/api/vessel-symbols", "PUT", symbol);
+  if (!response.ok) throw await problem(response);
+}
+
 export interface Location {
   id: number;
   name: string;
@@ -73,6 +88,7 @@ export interface Location {
   lat: number; // centroid
   lon: number;
   geometry: Geometry;
+  disabled: boolean;
 }
 
 export type Geometry =
@@ -83,6 +99,18 @@ export interface Overlap {
   ids: [number, number];
   names: [string, string];
   geometry: Geometry;
+}
+
+export interface Resolution {
+  revision: number;
+  pairs: {
+    ids: [number, number];
+    names: [string, string];
+    method: "straight" | "equidistant" | null; // null: left for manual editing
+    shares: [number, number] | null;
+    reason: string | null;
+  }[];
+  changes: { id: number; geometry: Geometry }[];
 }
 
 export type LocationInput = Pick<Location, "name" | "loc_type" | "name_cal" | "geometry">;
@@ -104,6 +132,22 @@ export async function saveLocation({ name, loc_type, name_cal, geometry }: Locat
 
 export async function deleteLocation(id: number): Promise<void> {
   const response = await fetch(`/api/locations/${id}`, { method: "DELETE" });
+  if (!response.ok) throw await problem(response);
+}
+
+export async function setLocationDisabled(id: number, disabled: boolean): Promise<void> {
+  const response = await sendJson(`/api/locations/${id}/disabled`, "PUT", { disabled });
+  if (!response.ok) throw await problem(response);
+}
+
+export async function previewResolution(): Promise<Resolution> {
+  const response = await fetch("/api/overlaps/resolution");
+  if (!response.ok) throw await problem(response);
+  return response.json();
+}
+
+export async function applyResolution(revision: number): Promise<void> {
+  const response = await sendJson("/api/overlaps/resolution", "POST", { revision });
   if (!response.ok) throw await problem(response);
 }
 
@@ -134,12 +178,38 @@ const base64 = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-export async function importShapefile(files: File[]): Promise<ShapefileReport> {
+export type DateFormat = "auto" | "dmy" | "mdy" | "iso" | "custom";
+
+/** Field to column name, and for telemetry how the Time column is written. */
+export interface MappingChoice {
+  mapping: Record<string, string>;
+  date_format: DateFormat;
+  pattern: string;
+  extra?: string[]; // telemetry: optional columns kept as text
+}
+
+export interface ColumnPreview {
+  headers: string[];
+  mapping: Record<string, string>; // matched so far
+  rows: string[][];
+  // Telemetry only.
+  samples?: { text: string; parsed: string | null }[];
+  rows_read?: number;
+  bad_time?: number;
+  first_bad_time?: string;
+  note?: string;
+}
+
+async function postShapefile<T>(url: string, files: File[], mapping?: Record<string, string>): Promise<T> {
   const payload = await Promise.all(files.map(async (f) => ({ name: f.name, data: await base64(f) })));
-  const response = await sendJson("/api/locations/shapefile", "POST", { files: payload });
+  const response = await sendJson(url, "POST", { files: payload, mapping });
   if (!response.ok) throw await problem(response);
   return response.json();
 }
+
+export const previewShapefile = (files: File[]) => postShapefile<ColumnPreview>("/api/locations/shapefile/preview", files);
+export const importShapefile = (files: File[], mapping: Record<string, string>) =>
+  postShapefile<ShapefileReport>("/api/locations/shapefile", files, mapping);
 
 export interface Spatial {
   points: number;
@@ -163,25 +233,36 @@ export interface RouteResult extends Distances {
   start_ts: number;
   end_ts: number;
   flags: string[];
+  day?: string; // Day and Custom: the date of the window
   legs: (Distances & { from: string; to: string; start_ts: number; end_ts: number })[];
+}
+
+/** Custom mode. Times are HH:MM in UTC+7; a null date means all data. */
+export interface TimeWindow {
+  from_date: string | null;
+  to_date: string | null;
+  start_time: string;
+  end_time: string;
 }
 
 export interface Results {
   mode: string;
+  params?: Partial<TimeWindow>; // what the calculation was run with
   calculated_at: number;
   stale: boolean;
   warn_pct: number;
   alert_pct: number;
   routes: RouteResult[];
   warnings: string[];
+  data_days?: Record<string, string[]>; // lower-cased vessel name to UTC+7 dates with positions
 }
 
 export const fetchResults = () => getJson<Results | null>("/api/results");
 export const fetchResultLine = (uniqueFk: string, zoom: number) =>
   getJson<Route>(`/api/results/line?${new URLSearchParams({ unique_fk: uniqueFk, zoom: String(zoom) })}`);
 
-export async function calculate(mode: string): Promise<Results> {
-  const response = await sendJson("/api/calculate", "POST", { mode });
+export async function calculate(mode: string, window?: Partial<TimeWindow>): Promise<Results> {
+  const response = await sendJson("/api/calculate", "POST", { mode, ...window });
   if (!response.ok) throw await problem(response);
   return response.json();
 }
@@ -197,12 +278,25 @@ export type ImportResult =
   | { status: "exists"; vessel: string; month: string }
   | { status: "rejected"; message: string };
 
-export async function importTelemetry(file: File, overwrite: boolean): Promise<ImportResult> {
-  const response = await fetch(`/api/telemetry?overwrite=${overwrite}`, {
-    method: "POST",
-    headers: { "content-type": "application/octet-stream" },
-    body: file,
-  });
+// This content type is the server's CSRF check.
+function postTelemetry(url: string, file: File, query: URLSearchParams, choice?: MappingChoice) {
+  if (choice) {
+    query.set("mapping", JSON.stringify(choice.mapping));
+    query.set("date_format", choice.date_format);
+    if (choice.date_format === "custom") query.set("pattern", choice.pattern);
+    if (choice.extra?.length) query.set("extra", JSON.stringify(choice.extra));
+  }
+  return fetch(`${url}?${query}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file });
+}
+
+export async function previewTelemetry(file: File, choice?: MappingChoice): Promise<ColumnPreview> {
+  const response = await postTelemetry("/api/telemetry/preview", file, new URLSearchParams(), choice);
+  if (!response.ok) throw await problem(response);
+  return response.json();
+}
+
+export async function importTelemetry(file: File, overwrite: boolean, choice: MappingChoice): Promise<ImportResult> {
+  const response = await postTelemetry("/api/telemetry", file, new URLSearchParams({ overwrite: String(overwrite) }), choice);
   const body = await response.json().catch(() => null);
   if (response.ok) return { status: "imported", dataset: body };
   if (response.status === 409) return { status: "exists", ...body.detail };

@@ -20,7 +20,7 @@ A, B = location("A", 100.0, "Port"), location("B", 101.0)
 def track(positions, month="2026-10", times=None):
     """positions: list of (lat, lon), one hour apart."""
     lats, lons = zip(*positions)
-    return Track(1, "MV A", month, times or [T0 + i * 3600 for i in range(len(positions))], list(lats), list(lons))
+    return Track(1, "MV A", month, times or [T0 + i * 3600 for i in range(len(positions))], list(lats), list(lons), [8.0] * len(lats))
 
 
 def at(*lons):

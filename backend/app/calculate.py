@@ -4,16 +4,18 @@ actual     geodesic sum from point to point
 segmental  geodesic sum between the centroids of consecutively visited locations
 deviation  actual - segmental
 A route starts and ends at the position closest to the centroid of its first and last visit.
+Day and Custom instead measure a whole time window, from its first position to its last.
 """
 
+from bisect import bisect_left
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from functools import partial
 
 from .geo import GEOD, distance_nm, step_distances_nm
 from .quality import GAP_SECONDS
-from .spatial import Visit, tag_points, visits
+from .spatial import Visit, tag_stays, visits
 from .telemetry import LOCAL
 
 
@@ -25,6 +27,7 @@ class Track:
     ts: list[int]
     lats: list[float]
     lons: list[float]
+    speeds: list[float | None]  # reported, knots
 
 
 def deviation(actual: float, segmental: float) -> dict:
@@ -33,7 +36,8 @@ def deviation(actual: float, segmental: float) -> dict:
         "segmental_nm": segmental,
         "deviation_nm": actual - segmental,
         # Undefined when the route returns to where it started without visiting elsewhere.
-        "deviation_pct": (actual - segmental) / segmental * 100 if segmental else None,
+        # Not `if segmental`: the geodesic of a point to itself can be 1e-14 rather than 0.
+        "deviation_pct": (actual - segmental) / segmental * 100 if segmental > 1e-9 else None,
     }
 
 
@@ -80,7 +84,7 @@ def build_route(unique_fk: str, track: Track, stops: list[Visit], locations: lis
 
 
 def find_visits(track: Track, locations: list[dict]) -> list[Visit]:
-    return visits(tag_points(track.lats, track.lons, [l["geometry"] for l in locations]))
+    return visits(tag_stays(track.lats, track.lons, track.speeds, locations))
 
 
 def month_routes(tracks: list[Track], locations: list[dict]) -> tuple[list[dict], list[str]]:
@@ -118,6 +122,7 @@ def stitch(tracks: list[Track]) -> list[tuple[Track, str]]:
         joined = Track(
             first.dataset_id, first.vessel, first.month,
             [v for t in group for v in t.ts], [v for t in group for v in t.lats], [v for t in group for v in t.lons],
+            [v for t in group for v in t.speeds],
         )
         result.append((joined, first.month if len(group) == 1 else f"{first.month} to {last.month}"))
     return result
@@ -143,8 +148,102 @@ def trip_routes(label: str, loc_type: str, tracks: list[Track], locations: list[
     return routes, warnings
 
 
+def window_route(unique_fk: str, track: Track, first: int, last: int, stops: list[Visit],
+                 steps: list[float], locations: list[dict]) -> dict:
+    """Positions first..last as one route: window start, the visited centroids, window end.
+
+    `stops` index into the whole track; `steps` are its point-to-point distances."""
+    places = [locations[v.location] for v in stops]
+    cuts = [first, *(closest_to_centroid(track, v, p) for v, p in zip(stops, places)), last]
+    anchors = [
+        ("Window start", track.lats[first], track.lons[first]),
+        *((p["name_cal"], p["lat"], p["lon"]) for p in places),
+        ("Window end", track.lats[last], track.lons[last]),
+    ]
+    legs = [
+        {
+            "from": origin[0],
+            "to": target[0],
+            "start_ts": track.ts[a],
+            "end_ts": track.ts[b],
+            **deviation(sum(steps[a:b]), distance_nm(*origin[1:], *target[1:])),
+        }
+        for a, b, origin, target in zip(cuts, cuts[1:], anchors, anchors[1:])
+    ]
+    gap = any(track.ts[i + 1] - track.ts[i] > GAP_SECONDS for i in range(first, last))
+    return {
+        "unique_fk": unique_fk,
+        "vessel": track.vessel,
+        "start_ts": track.ts[first],
+        "end_ts": track.ts[last],
+        "flags": ["signal_gap"] if gap else [],
+        "legs": legs,
+        **deviation(sum(leg["actual_nm"] for leg in legs), sum(leg["segmental_nm"] for leg in legs)),
+    }
+
+
+def _seconds(clock: str) -> int:
+    hours, minutes = clock.split(":")
+    return int(hours) * 3600 + int(minutes) * 60
+
+
+def window_routes(tracks: list[Track], locations: list[dict], start_time: str = "00:00", end_time: str = "00:00",
+                  from_date: date | None = None, to_date: date | None = None, suffix: str = "") -> tuple[list[dict], list[str]]:
+    """One route per vessel and date over [start_time, end_time) in UTC+7.
+
+    An end not after the start is on the next day (so 00:00 to 00:00 is the whole day);
+    the window belongs to its start date."""
+    opens, closes = _seconds(start_time), _seconds(end_time)
+    if closes <= opens:
+        closes += 86400
+    routes, warnings = [], []
+    for track, months in stitch(tracks):
+        if not track.ts:  # every position is an excluded spike
+            warnings.append(f"{track.vessel} {months}: no window with two or more positions, no route.")
+            continue
+        # Tagged on the whole track, so a stay is judged whole even where the window cuts it.
+        tags = tag_stays(track.lats, track.lons, track.speeds, locations)
+        steps = step_distances_nm(track.lats, track.lons)
+        before = len(routes)
+        # From the day before the data: its overnight window may hold the first positions.
+        day = datetime.fromtimestamp(track.ts[0], LOCAL).date() - timedelta(days=1)
+        end = datetime.fromtimestamp(track.ts[-1], LOCAL).date()
+        day, end = max(day, from_date or day), min(end, to_date or end)
+        while day <= end:
+            midnight = int(datetime(day.year, day.month, day.day, tzinfo=LOCAL).timestamp())
+            first, stop = bisect_left(track.ts, midnight + opens), bisect_left(track.ts, midnight + closes)
+            if stop - first >= 2:
+                stops = [Visit(v.location, v.first + first, v.last + first) for v in visits(tags[first:stop])]
+                route = window_route(f"Route_{track.vessel}_{day:%Y_%m_%d}{suffix}", track, first, stop - 1, stops, steps, locations)
+                routes.append({**route, "month": f"{day:%Y-%m}", "day": day.isoformat()})
+            day += timedelta(days=1)
+        if len(routes) == before:
+            warnings.append(f"{track.vessel} {months}: no window with two or more positions, no route.")
+    return routes, warnings
+
+
+def data_days(tracks: list[Track], start_time: str = "00:00", end_time: str = "00:00") -> dict[str, list[str]]:
+    """The UTC+7 dates with positions, per lower-cased vessel name.
+
+    With an overnight window, positions before its end time belong to the previous date, as the window does."""
+    shift = _seconds(end_time) if _seconds(end_time) <= _seconds(start_time) else 0
+    offset = int(LOCAL.utcoffset(None).total_seconds()) - shift
+    found: dict[str, set[int]] = {}
+    for track in tracks:
+        found.setdefault(track.vessel.lower(), set()).update((ts + offset) // 86400 for ts in track.ts)
+    return {vessel: [str(date(1970, 1, 1) + timedelta(days=n)) for n in sorted(days)] for vessel, days in found.items()}
+
+
+def custom_routes(tracks: list[Track], locations: list[dict], start_time: str, end_time: str,
+                  from_date: date | None = None, to_date: date | None = None) -> tuple[list[dict], list[str]]:
+    suffix = f"_{start_time}_{end_time}".replace(":", "")
+    return window_routes(tracks, locations, start_time, end_time, from_date, to_date, suffix)
+
+
 MODES = {
     "Month": month_routes,
     "Port-Port": partial(trip_routes, "Port", "port"),
     "LQ-LQ": partial(trip_routes, "LQ", "lq"),
+    "Day": window_routes,
+    "Custom": custom_routes,  # takes the window as extra arguments
 }

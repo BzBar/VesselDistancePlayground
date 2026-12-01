@@ -35,6 +35,23 @@ describe("live telemetry", () => {
     expect(card("B")).toContain("SpeedN/A");
   });
 
+  it("shows the optional columns of the last reported point", () => {
+    const clock = createClock();
+    clock.set({ day: "2026-10-01", t: start + 1800 });
+    const vessel: VesselDay = {
+      vessel: "A", first_ts: start, last_ts: start + 3600,
+      points: [[start, 7, 100, 1, 0, null, { Cargo: "sand", Zone: "" }], [start + 3600, 8, 101, 1, 0, null]],
+    };
+    render(<PlaybackHud clock={clock} vessels={[vessel]} colors={new Map()} />);
+    const card = () => screen.getByRole("region", { name: "A" }).textContent;
+
+    expect(card()).toContain("Cargosand");
+    expect(card()).toContain("ZoneN/A");
+
+    act(() => clock.set({ t: start + 3600 }));
+    expect(card()).not.toContain("Cargo");
+  });
+
   it("locks the camera to one vessel at a time", () => {
     const clock = createClock();
     clock.set({ day: "2026-10-01", t: start });

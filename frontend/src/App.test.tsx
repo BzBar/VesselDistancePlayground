@@ -9,8 +9,8 @@ import type { PlaybackProps } from "./views/MapView";
 vi.mock("./views/MapView", async () => {
   const { default: Dock } = await import("./components/PlaybackDock");
   return {
-    default: ({ playback }: { playback: PlaybackProps | null }) => (
-      <div>map{playback && <Dock clock={playback.clock} range={playback.range} onClose={playback.onClose} />}</div>
+    default: ({ playback, focus, locations }: { playback: PlaybackProps | null; focus: unknown[]; locations: { geometry: unknown }[] }) => (
+      <div>map<output data-testid="focus">{JSON.stringify(focus)}</output><output data-testid="shapes">{JSON.stringify(locations.map((l) => l.geometry))}</output>{playback && <Dock clock={playback.clock} range={playback.range} onClose={playback.onClose} />}</div>
     ),
   };
 });
@@ -34,6 +34,7 @@ let imported = false;
 let shapesImported = false;
 let overlapping = true;
 let results: unknown = null;
+let sent: unknown;
 const distances = { actual_nm: 12, segmental_nm: 10, deviation_nm: 2, deviation_pct: 20 };
 const calculated = {
   calculated_at: 1, stale: false, warn_pct: 10, alert_pct: 25, warnings: ["MV B 2026-10: no route."],
@@ -47,26 +48,61 @@ const calculated = {
 };
 let saved: { name_cal: string; geometry: unknown };
 const location = {
-  id: 1, name: "Port", loc_type: "Port", name_cal: "P", lat: 7, lon: 100,
+  id: 1, name: "Port", loc_type: "Port", name_cal: "P", lat: 7, lon: 100, disabled: false,
   geometry: { type: "Polygon", coordinates: [[[100, 7], [100, 7.1], [100.1, 7], [100, 7]]] },
 };
 let excludeSpikes = true;
+const cut = { type: "Polygon", coordinates: [[[100, 7], [100, 7.05], [100.1, 7], [100, 7]]] };
+const resolution = {
+  revision: 7,
+  changes: [{ id: 1, geometry: cut }],
+  pairs: [
+    { ids: [1, 2], names: ["P", "Q"], method: "equidistant", shares: [63.2, 36.8], reason: null },
+    { ids: [1, 3], names: ["P", "R"], method: null, shares: null, reason: "one location is inside the other" },
+  ],
+};
+let applied: unknown;
+let symbols: unknown[] = [];
+let disabled = false;
+let uploads: string[] = []; // telemetry import URLs
+let shapeMapping: unknown;
+const names = ["VesselName", "Time", "Latitude", "Longitude", "Speed", "Heading"];
+const same = (fields: string[]) => Object.fromEntries(fields.map((f) => [f, f]));
+let columnsInFile = names;
+let autoNote = "";
+let laterPreview: Record<string, [unknown, number]> = {}; // by file name, for a preview sent with a choice
 
 function healthy(url: string, init?: RequestInit) {
   if (url === "/api/health") return reply({ status: "ok", schema_version: 2 });
+  if (url === "/api/vessel-symbols") {
+    if (init?.method !== "PUT") return reply(symbols);
+    symbols = [JSON.parse(init.body as string)];
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }
   if (url === "/api/datasets") return reply(imported ? [dataset] : []);
   if (url.startsWith("/api/routes")) return reply([]);
-  if (url === "/api/locations") return reply(shapesImported ? [location] : []);
+  if (url === "/api/locations") return reply(shapesImported ? [{ ...location, disabled }] : []);
+  if (url === "/api/locations/1/disabled") {
+    disabled = JSON.parse(init!.body as string).disabled;
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }
   if (url === "/api/admin") return reply({ unlocked: false });
   if (url.startsWith("/api/playback")) return reply([]);
   if (url === "/api/results") return reply(results);
   if (url === "/api/calculate") {
-    results = { ...calculated, mode: JSON.parse(init!.body as string).mode };
+    const { mode, ...params } = (sent = JSON.parse(init!.body as string));
+    results = { ...calculated, mode, params };
     return reply(results);
   }
   if (url.startsWith("/api/results/line")) return reply({ unique_fk: "Route_MV A_2026_10", vessel: "MV A", lines: [], start: null, end: null });
   if (url === "/api/datasets/1/spatial") {
     return reply({ points: 91, inside: 15, visits: [{ name_cal: "PORT_SKL", loc_type: "Port", points: 4, start_ts: 1790809200, end_ts: 1790809200 }] });
+  }
+  if (url === "/api/overlaps/resolution") {
+    if (init?.method !== "POST") return reply(resolution);
+    applied = JSON.parse(init.body as string);
+    overlapping = false;
+    return Promise.resolve(new Response(null, { status: 204 }));
   }
   if (url === "/api/overlaps") return reply(shapesImported && overlapping ? [{ ids: [1, 2], names: ["P", "Q"], geometry: location.geometry }] : []);
   if (url === "/api/locations/1" && init?.method === "DELETE") {
@@ -80,7 +116,11 @@ function healthy(url: string, init?: RequestInit) {
   if (url === "/api/admin/unlock") {
     return JSON.parse(init!.body as string).passphrase === "changeme" ? reply({ unlocked: true }) : reply({}, 403);
   }
+  if (url === "/api/locations/shapefile/preview") {
+    return reply({ headers: ["Name", "KIND", "Name_Cal"], mapping: { Name: "Name", Name_Cal: "Name_Cal" }, rows: [["Songkhla", "Port", "SKL"]] });
+  }
   if (url === "/api/locations/shapefile") {
+    shapeMapping = JSON.parse(init!.body as string).mapping;
     shapesImported = true;
     return reply({ imported: 1, rejected: [{ row: 2, reason: "empty Name" }], warnings: [] });
   }
@@ -88,7 +128,22 @@ function healthy(url: string, init?: RequestInit) {
     if (init?.method === "PUT") excludeSpikes = JSON.parse(init.body as string).exclude_spikes;
     return reply({ exclude_spikes: excludeSpikes });
   }
-  if (init?.method === "POST" && url.endsWith("overwrite=false")) {
+  if (url.startsWith("/api/telemetry/preview")) {
+    const query = new URL(url, "http://x").searchParams;
+    const mdy = query.get("date_format") === "mdy";
+    const special = query.has("mapping") && laterPreview[(init!.body as File).name];
+    if (special) return reply(...special);
+    return reply({
+      headers: columnsInFile,
+      mapping: query.has("mapping") ? JSON.parse(query.get("mapping")!) : same(names.filter((n) => columnsInFile.includes(n))),
+      rows: [columnsInFile.map(() => "x")],
+      samples: [{ text: "01/10/2026 06:00", parsed: mdy ? "10 Jan 2026 06:00:00" : "01 Oct 2026 06:00:00" }],
+      rows_read: 94, bad_time: mdy ? 40 : 0, first_bad_time: mdy ? "13/10/2026 06:00" : "",
+      note: mdy ? "" : autoNote,
+    });
+  }
+  if (url.startsWith("/api/telemetry?")) uploads.push(url);
+  if (init?.method === "POST" && url.includes("overwrite=false")) {
     return reply({ detail: { vessel: "MV A", month: "2026-10" } }, 409);
   }
   imported = true;
@@ -98,6 +153,13 @@ function healthy(url: string, init?: RequestInit) {
 const chooseFile = (name: string) =>
   fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], name)] } });
 
+/** Confirm the column mapping dialog once its preview is in. */
+async function confirmMapping() {
+  const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Import" });
+  await vi.waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+}
+
 beforeEach(() => {
   // jsdom has no object URLs.
   URL.createObjectURL = () => "blob:csv";
@@ -106,7 +168,16 @@ beforeEach(() => {
   shapesImported = false;
   excludeSpikes = true;
   overlapping = true;
+  disabled = false;
+  applied = undefined;
+  symbols = [];
   results = null;
+  uploads = [];
+  shapeMapping = undefined;
+  columnsInFile = names;
+  autoNote = "";
+  laterPreview = {};
+  localStorage.clear();
   vi.stubGlobal("fetch", vi.fn(healthy));
 });
 
@@ -161,6 +232,7 @@ describe("app shell", () => {
     vi.stubGlobal("confirm", confirm);
     renderApp();
     chooseFile("a.csv");
+    await confirmMapping();
     expect(await screen.findByText(/kept the existing data/)).toBeTruthy();
     expect(confirm).toHaveBeenCalledWith("Data for MV A 2026-10 already exists. Overwrite existing records?");
     expect(imported).toBe(false);
@@ -170,8 +242,87 @@ describe("app shell", () => {
     vi.stubGlobal("confirm", vi.fn(() => true));
     renderApp();
     chooseFile("a.CSV");
+    await confirmMapping();
     expect(await screen.findByText(/Imported MV A 2026-10: 91 points/)).toBeTruthy();
     expect(screen.getByRole("list", { name: "Imported data" }).textContent).toContain("91 pts");
+  });
+
+  it("shows how dates parse before importing with the chosen columns and format", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    columnsInFile = [...names, "GPS Time"];
+    autoNote = "Auto reads them as DD/MM/YYYY.";
+    renderApp();
+    chooseFile("a.csv");
+    const dialog = await screen.findByRole("dialog", { name: "Columns of a.csv" });
+    expect(await within(dialog).findByText("01 Oct 2026 06:00:00")).toBeTruthy();
+    expect(within(dialog).getByText("Auto reads them as DD/MM/YYYY.")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Time", { selector: "select" }), { target: { value: "GPS Time" } });
+    fireEvent.change(within(dialog).getByLabelText("Date format"), { target: { value: "mdy" } });
+    expect(await within(dialog).findByText("10 Jan 2026 06:00:00")).toBeTruthy();
+    expect(dialog.textContent).toContain("40 of 94 rows have an unreadable time");
+    expect(uploads).toEqual([]); // nothing imported yet
+    await confirmMapping();
+    expect(await screen.findByText(/Imported MV A/)).toBeTruthy();
+    const query = new URL(uploads.at(-1)!, "http://x").searchParams;
+    expect([query.get("date_format"), JSON.parse(query.get("mapping")!).Time, query.get("overwrite")]).toEqual(["mdy", "GPS Time", "true"]);
+
+    // The same headers start from the last choice.
+    chooseFile("b.csv");
+    const again = await screen.findByRole("dialog", { name: "Columns of b.csv" });
+    expect(within(again).getByLabelText<HTMLSelectElement>("Time", { selector: "select" }).value).toBe("GPS Time");
+    expect(within(again).getByLabelText<HTMLSelectElement>("Date format").value).toBe("mdy");
+    fireEvent.click(within(again).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("b.csv: not imported.")).toBeTruthy();
+    expect(uploads).toHaveLength(2);
+  });
+
+  it.each<[string, [unknown, number]]>([
+    ["has unreadable times", [{ headers: names, mapping: same(names), rows: [], bad_time: 40, note: "" }, 200]],
+    ["has ambiguous dates", [{ headers: names, mapping: same(names), rows: [], bad_time: 0, note: "Ambiguous." }, 200]],
+    ["cannot be previewed", [{ detail: "No valid rows." }, 422]],
+  ])("asks again when a later file %s with the reused choice", async (_, answer) => {
+    vi.stubGlobal("confirm", vi.fn(() => false)); // kept data still counts as a confirmed choice
+    laterPreview = { "b.csv": answer };
+    renderApp();
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "a.csv"), new File(["x"], "b.csv")] } });
+    const first = await screen.findByRole("dialog", { name: "Columns of a.csv" });
+    fireEvent.change(within(first).getByLabelText("Date format"), { target: { value: "iso" } });
+    await confirmMapping();
+    const again = await screen.findByRole("dialog", { name: "Columns of b.csv" });
+    expect(within(again).getByLabelText<HTMLSelectElement>("Date format").value).toBe("iso");
+    expect(uploads).toHaveLength(1); // b.csv not sent yet
+  });
+
+  it("sends the ticked optional columns and remembers them", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    columnsInFile = [...names, "Cargo", "Captain"];
+    renderApp();
+    chooseFile("a.csv");
+    const dialog = await screen.findByRole("dialog", { name: "Columns of a.csv" });
+    const extras = within(dialog).getByRole("group", { name: /Extra columns/ });
+    expect(within(extras).getAllByRole("checkbox")).toHaveLength(2); // mapped columns are not offered
+    fireEvent.click(within(extras).getByLabelText("Cargo"));
+    await confirmMapping();
+    expect(await screen.findByText(/Imported MV A/)).toBeTruthy();
+    expect(new URL(uploads.at(-1)!, "http://x").searchParams.get("extra")).toBe('["Cargo"]');
+
+    columnsInFile = [...names, "CARGO", "captain"];
+    chooseFile("b.csv");
+    const again = await screen.findByRole("dialog", { name: "Columns of b.csv" });
+    expect(within(again).getByLabelText<HTMLInputElement>("CARGO").checked).toBe(true);
+    fireEvent.click(within(again).getByLabelText("CARGO"));
+    await confirmMapping();
+    await vi.waitFor(() => expect(uploads).toHaveLength(4));
+    expect(new URL(uploads.at(-1)!, "http://x").searchParams.has("extra")).toBe(false);
+  });
+
+  it("asks once for several files with identical headers", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    renderApp();
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "a.csv"), new File(["x"], "b.csv")] } });
+    await confirmMapping();
+    await vi.waitFor(() => expect(uploads).toHaveLength(4)); // each asked to overwrite, none asked for columns again
+    expect(screen.queryByRole("dialog", { name: /Columns of/ })).toBeNull();
   });
 
   it("refuses other file types without uploading", async () => {
@@ -185,6 +336,7 @@ describe("app shell", () => {
     vi.stubGlobal("confirm", vi.fn(() => true));
     renderApp();
     chooseFile("a.csv");
+    await confirmMapping();
     const report = await screen.findByRole("dialog", { name: "Data Quality Report" });
     expect(report.textContent).toContain("91 of 94 rows kept");
     expect(report.textContent).toContain("01/10/2026, 06:00");
@@ -219,6 +371,26 @@ describe("app shell", () => {
     expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "MV A" }).checked).toBe(true);
   });
 
+  it("changes a vessel's symbol from the vessel list", async () => {
+    imported = true;
+    renderApp();
+    const open = () => fireEvent.click(screen.getByRole("button", { name: "Symbol of MV A" }));
+    await screen.findByRole("button", { name: "Symbol of MV A" });
+    open();
+    const dialog = screen.getByRole("dialog", { name: "Symbol of MV A" });
+    fireEvent.change(within(dialog).getByLabelText("Shape"), { target: { value: "diamond" } });
+    fireEvent.change(within(dialog).getByLabelText(/Size/), { target: { value: "40" } });
+    fireEvent.change(within(dialog).getByLabelText("Style"), { target: { value: "outline" } });
+    fireEvent.change(within(dialog).getByLabelText("Colour"), { target: { value: "#ff0000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Symbol of MV A" })).toBeNull());
+    expect(symbols).toEqual([{ vessel: "MV A", color: "#ff0000", shape: "diamond", size: 40, style: "outline" }]);
+
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Reset to default" }));
+    await vi.waitFor(() => expect(symbols).toEqual([{ vessel: "MV A", color: null, shape: "ship", size: 28, style: "filled" }]));
+  });
+
   it("unlocks Admin with the passphrase and reports a shapefile import", async () => {
     renderApp();
     fireEvent.click(screen.getByRole("tab", { name: "Admin" }));
@@ -231,9 +403,16 @@ describe("app shell", () => {
     expect(await screen.findByRole("complementary", { name: "Location admin" })).toBeTruthy();
 
     chooseFile("a.shp");
+    const mapping = await screen.findByRole("dialog", { name: /Columns of a\.shp/ });
+    expect(within(mapping).getByRole<HTMLButtonElement>("button", { name: "Import" }).disabled).toBe(true); // LocType unmatched
+    fireEvent.change(within(mapping).getByLabelText("LocType"), { target: { value: "KIND" } });
+    await confirmMapping();
     expect(await screen.findByText("Row 2: empty Name")).toBeTruthy();
+    expect(shapeMapping).toEqual({ Name: "Name", LocType: "KIND", Name_Cal: "Name_Cal" });
     expect(screen.getByRole("heading", { name: "Locations (1)" })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("P ↔ Q");
+    fireEvent.click(screen.getByRole("button", { name: "P ↔ Q" }));
+    expect(JSON.parse(screen.getByTestId("focus").textContent!)).toEqual([{ geometry: location.geometry, maxZoom: 18 }]);
 
     fireEvent.click(screen.getByRole("button", { name: "Edit P" }));
     const nameCal = screen.getByLabelText<HTMLInputElement>("Name_Cal");
@@ -276,7 +455,10 @@ describe("app shell", () => {
     expect(sheet.textContent).toContain("No locations to show.");
     fireEvent.change(search, { target: { value: "por" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit row P" }));
+    const pencil = screen.getByRole("button", { name: "Edit row P" });
+    fireEvent.click(pencil);
+    // A real click submits the form if its button is reused as Save.
+    expect(pencil.isConnected).toBe(false);
     expect(screen.queryByLabelText("Latitude")).toBeNull(); // centroid is not editable
     fireEvent.change(screen.getByLabelText("LocationType"), { target: { value: "LQ" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -291,12 +473,120 @@ describe("app shell", () => {
     expect(await screen.findByText("Deleted P.")).toBeTruthy();
   });
 
+  it("sends the Custom window and repeats it from a stale Summary", async () => {
+    imported = true;
+    shapesImported = true;
+    overlapping = false;
+    renderApp();
+    const modes = screen.getByRole("radiogroup", { name: "Calculation mode" });
+    expect(within(modes).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Month", "Port-Port", "LQ-LQ", "Day", "Custom"]);
+    expect(screen.queryByLabelText("Start time")).toBeNull();
+    fireEvent.click(within(modes).getByRole("radio", { name: "Custom" }));
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-10-02" } });
+    fireEvent.change(screen.getByLabelText("Start time"), { target: { value: "20:00" } });
+    fireEvent.change(screen.getByLabelText("End time"), { target: { value: "" } });
+    const calculate = screen.getByRole<HTMLButtonElement>("button", { name: /Calculate Distances/ });
+    expect(calculate.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("End time"), { target: { value: "06:00" } });
+    await vi.waitFor(() => expect(calculate.disabled).toBe(false));
+    fireEvent.click(calculate);
+    const window = { mode: "Custom", from_date: "2026-10-02", to_date: null, start_time: "20:00", end_time: "06:00" };
+    await vi.waitFor(() => expect(sent).toEqual(window));
+
+    sent = undefined;
+    results = { ...(results as object), stale: true };
+    cleanup();
+    renderApp(); // the window comes from the saved results, not from the inputs
+    fireEvent.click(screen.getByRole("tab", { name: "Summary" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Calculate again" }));
+    await vi.waitFor(() => expect(sent).toEqual(window));
+  });
+
+  it("charts and lists the first 100 routes, with a way to see all", async () => {
+    imported = true;
+    results = { ...calculated, mode: "Day", routes: Array.from({ length: 101 }, (_, i) => ({ ...calculated.routes[0], unique_fk: `R${i}` })) };
+    renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Summary" }));
+    expect(await screen.findByText("Actual vs segmental per route, first 100 of 101")).toBeTruthy();
+    expect(screen.getByText("Actual vs segmental by date")).toBeTruthy();
+
+    const table = within(screen.getByRole("table", { name: "Route results" }));
+    expect(table.queryByRole("button", { name: "R100" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 101 rows" }));
+    expect(table.getByRole("button", { name: "R100" })).toBeTruthy();
+
+    const filters = within(screen.getByRole("complementary", { name: "Result filters" }));
+    expect(await filters.findByRole("checkbox", { name: "R99" })).toBeTruthy();
+    expect(filters.queryByRole("checkbox", { name: "R100" })).toBeNull();
+    fireEvent.click(filters.getByRole("button", { name: "Show all 101 routes" }));
+    fireEvent.click(filters.getByRole("checkbox", { name: "R100" }));
+    expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("1");
+    // A ticked route stays listed when the list is shortened again.
+    fireEvent.click(filters.getByRole("button", { name: "Show first 100 routes" }));
+    expect(filters.getByRole("checkbox", { name: "R100" })).toBeTruthy();
+  });
+
   it("blocks calculation while locations overlap", async () => {
     imported = true;
     shapesImported = true;
     renderApp();
     expect(await screen.findByText("Locations overlap. Fix their shapes in Admin.")).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: /Calculate Distances/ }).disabled).toBe(true);
+  });
+
+  it("previews Auto Resolve and saves only on Apply", async () => {
+    shapesImported = true;
+    renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Admin" }));
+    fireEvent.change(screen.getByLabelText("Passphrase"), { target: { value: "changeme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    const shapes = () => JSON.parse(screen.getByTestId("shapes").textContent!);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Auto Resolve" }));
+    const summary = await screen.findByRole("list", { name: "Auto Resolve preview" });
+    expect([...summary.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "P ↔ Q: equidistant line, P 63.2% / Q 36.8%",
+      "P ↔ R: edit by hand (one location is inside the other)",
+    ]);
+    expect(shapes()).toEqual([cut]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("list", { name: "Auto Resolve preview" })).toBeNull();
+    expect(shapes()).toEqual([location.geometry]);
+    expect(applied).toBeUndefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Auto Resolve" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("Overlaps resolved.")).toBeTruthy();
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Auto Resolve" })).toBeNull());
+    expect(applied).toEqual({ revision: 7 });
+  });
+
+  it("treats disabled locations as absent and re-enables them from the list and the sheet", async () => {
+    imported = true;
+    shapesImported = true;
+    overlapping = false;
+    disabled = true;
+    renderApp();
+    expect(await screen.findByText("Add location polygons in Admin first")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Admin" }));
+    fireEvent.change(screen.getByLabelText("Passphrase"), { target: { value: "changeme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    const list = await screen.findByRole("list", { name: "Locations" });
+    expect(list.textContent).toContain("Disabled");
+    fireEvent.click(within(list).getByRole("button", { name: "Enable P" }));
+    await vi.waitFor(() => expect(list.textContent).not.toContain("Disabled"));
+
+    disabled = true;
+    fireEvent.click(screen.getByRole("button", { name: "Coordinate Sheet" }));
+    const sheet = within(screen.getByRole("region", { name: "Coordinate Sheet" }));
+    // Any reload picks the new state up: saving the row does that.
+    fireEvent.click(sheet.getByRole("button", { name: "Edit row P" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    fireEvent.click(await sheet.findByRole("button", { name: "Enable P" }));
+    await vi.waitFor(() => expect(sheet.queryByText("Disabled")).toBeNull());
+    expect(disabled).toBe(false);
   });
 
   it("calculates and shows routes with legs, N/A and warning colours", async () => {
@@ -311,12 +601,13 @@ describe("app shell", () => {
 
     const route = await screen.findByRole("button", { name: "Route_MV A_2026_10" });
     expect(screen.getByRole("tab", { name: "Summary" }).getAttribute("aria-selected")).toBe("true");
-    expect(within(screen.getByRole("table")).getByText("20.00%").className).toContain("text-amber-700");
+    const table = screen.getByRole("table", { name: "Route results" });
+    expect(within(table).getByText("20.00%").className).toContain("text-amber-700");
     expect(screen.getByText("Signal gap > 2 h")).toBeTruthy();
     expect(screen.getByRole("list", { name: "Calculation warnings" }).textContent).toContain("no route");
     fireEvent.click(route);
     expect(screen.getByText("N/A")).toBeTruthy();
-    expect(screen.getByRole("table").textContent).not.toContain("-0.000");
+    expect(table.textContent).not.toContain("-0.000");
 
     fireEvent.click(screen.getByRole("tab", { name: "Map" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Route_MV A_2026_10" }));
@@ -332,7 +623,18 @@ describe("app shell", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Summary" }));
 
     expect((await screen.findByRole("group", { name: "Total actual" })).textContent).toContain("12.0");
-    expect(screen.getByRole("group", { name: "Average deviation" }).textContent).toContain("20.00%");
+    expect(screen.getByRole("group", { name: "Mean route deviation" }).textContent).toContain("20.00%");
+    // 12 Nm actual and 10 Nm segmental over 1-3 Oct.
+    const card = (name: string) => screen.getByRole("group", { name }).textContent;
+    expect(card("Average actual")).toContain("4.00");
+    expect(card("Average segmental")).toContain("3.33");
+    expect(card("Average deviation")).toContain("0.67");
+    expect(card("Average deviation %")).toContain("20.00%");
+    fireEvent.change(screen.getByLabelText("Per day divisor"), { target: { value: "calendar" } });
+    expect(card("Days")).toContain("31");
+    expect(card("Average actual")).toContain("0.39");
+    expect(screen.getByRole("table", { name: "Vessel averages" }).textContent).toContain("MV A");
+    expect(screen.queryByText("Actual vs segmental by date")).toBeNull();
     expect(screen.getByText("Actual vs segmental per vessel")).toBeTruthy();
     const filters = within(screen.getByRole("complementary", { name: "Result filters" }));
     fireEvent.click(await filters.findByRole("checkbox", { name: "MV A" }));
@@ -340,7 +642,7 @@ describe("app shell", () => {
     // Nothing to export: no address to download from.
     expect(screen.getByText("Routes CSV").closest("a")!.getAttribute("href")).toBeNull();
     fireEvent.click(filters.getByRole("checkbox", { name: "MV A" }));
-    for (const [label, file] of [["Routes CSV", "routes_LQ-LQ.csv"], ["Legs CSV", "legs_LQ-LQ.csv"]]) {
+    for (const [label, file] of [["Vessels CSV", "vessels_LQ-LQ.csv"], ["Routes CSV", "routes_LQ-LQ.csv"], ["Legs CSV", "legs_LQ-LQ.csv"]]) {
       const link = screen.getByRole("link", { name: label });
       expect([link.getAttribute("download"), link.getAttribute("href")]).toEqual([file, "blob:csv"]);
     }

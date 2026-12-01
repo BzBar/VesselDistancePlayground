@@ -50,6 +50,14 @@
 - Delimiter: comma, tab, semicolon และ encoding: UTF-8 หรือ cp874
 - ค่าเวลาที่มี offset แปลงเป็น UTC+7
 
+### Feedback รอบ Windows (ยืนยัน/อนุมัติแผน 2026-11-30, ticket 15-23)
+- Average deviation (%) = (avg actual - avg segmental) / avg segmental x 100
+- ตัวหารค่าเฉลี่ยต่อวันเลือกได้ ค่าเริ่มต้น = วันที่มี route
+- โหมด Day/Custom วัดทั้งช่วง: segmental = จุดเริ่มช่วง -> centroid ที่ visit -> จุดจบช่วง (ต่างจากข้อ "ทุกโหมดเริ่มและจบที่จุดใกล้ centroid")
+- คอลัมน์เสริมแสดงในการ์ดเรือตอน Playback
+- ค่าเริ่มต้นของ Disable, Mooring Buoy, Auto Resolve, เมนูคลิกขวา และสัญลักษณ์เรือ ตามที่เขียนใน ticket 16-22
+- Wave height และหน้า Spatial EDA + AI chat เป็น backlog ยังไม่ทำ
+
 ## ค่าเสนอ (แก้ได้)
 
 ยังไม่ได้ยืนยันรายข้อ ใช้ตามนี้จนกว่าจะมีการเปลี่ยน

@@ -62,7 +62,7 @@ def main() -> None:
     ]
     ids = [d["id"] for d in db.list_datasets(path)]
     found = timed(f"tag and visit all points, {len(squares)} polygons", lambda: sum(
-        len(visits(tag_points(lats, lons, squares))) for _, lats, lons in (db.track(path, i) for i in ids)))
+        len(visits(tag_points(lats, lons, squares))) for _, lats, lons, _ in (db.track(path, i) for i in ids)))
     print(f"  visits: {found:,}")
     for zoom in (6, 9, 12, 14):
         # The app clips to the (padded) view from zoom 10; this is a 1366 px window over the busiest area.

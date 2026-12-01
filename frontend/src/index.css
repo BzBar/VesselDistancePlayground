@@ -35,3 +35,17 @@ body,
 .basemap-dark .leaflet-container {
   background: #1e293b;
 }
+
+/* Polygon names: bare text with a white halo, no tooltip box. */
+.leaflet-tooltip.polygon-label {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  color: var(--color-navy);
+  font-weight: 600;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff;
+}
+.leaflet-tooltip.polygon-label::before {
+  display: none;
+}

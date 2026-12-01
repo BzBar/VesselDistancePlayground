@@ -68,8 +68,12 @@ def _to_wgs84(prj: bytes):
     return Transformer.from_crs(source, WGS84, always_xy=True).transform
 
 
-def read(files: dict[str, bytes]) -> tuple[list[tuple[int, Location]], list[dict], list[str]]:
-    """files maps file name to content. Returns (rows, rejected, warnings)."""
+def _text(value) -> str:
+    return "" if value is None else str(value).strip()  # a numeric 0 is a value
+
+
+def _parts(files: dict[str, bytes]) -> dict[str, bytes]:
+    """Content by extension, for exactly one complete shapefile."""
     stems = {name.rsplit(".", 1)[0].casefold() for name in files}
     if len(stems) != 1:
         raise ShapefileError("Upload the files of one shapefile at a time (same file name).")
@@ -77,12 +81,39 @@ def read(files: dict[str, bytes]) -> tuple[list[tuple[int, Location]], list[dict
     missing = [f".{ext}" for ext in ("shp", "shx", "dbf") if ext not in parts]
     if missing:
         raise ShapefileError(f"Missing file(s): {', '.join(missing)}")
+    return parts
 
+
+def preview(files: dict[str, bytes]) -> dict:
+    """Field names, sample rows and the attributes that match by name."""
+    fields, records = _records(_parts(files))
+    by_name = {field.casefold(): field for field in fields}
+    return {
+        "headers": fields,
+        "mapping": {a: by_name[a.casefold()] for a in ATTRIBUTES if a.casefold() in by_name},
+        "rows": [[_text(value) for value in item.record] for item in records[:5]],
+    }
+
+
+def read(
+    files: dict[str, bytes], mapping: dict[str, str] | None = None
+) -> tuple[list[tuple[int, Location]], list[dict], list[str]]:
+    """files maps file name to content, mapping an attribute to a field. Returns (rows, rejected, warnings)."""
+    parts = _parts(files)
     fields, records = _records(parts)
     by_name = {field.casefold(): i for i, field in enumerate(fields)}
-    absent = [a for a in ATTRIBUTES if a.casefold() not in by_name]
+    if mapping is None:
+        mapping = {a: a for a in ATTRIBUTES if a.casefold() in by_name}
+    unknown = [key for key in mapping if key not in ATTRIBUTES]
+    if unknown:
+        raise ShapefileError(f"Unknown attribute(s) in the mapping: {', '.join(unknown)}")
+    absent = [a for a in ATTRIBUTES if a not in mapping]
     if absent:
         raise ShapefileError(f"Missing attribute column(s): {', '.join(absent)}")
+    for field in mapping.values():
+        if field.casefold() not in by_name:
+            raise ShapefileError(f"No field named {field!r} in the shapefile.")
+    columns = [by_name[mapping[a].casefold()] for a in ATTRIBUTES]
 
     warnings = []
     project = _to_wgs84(parts["prj"]) if "prj" in parts else None
@@ -91,7 +122,7 @@ def read(files: dict[str, bytes]) -> tuple[list[tuple[int, Location]], list[dict
 
     rows, rejected = [], []
     for number, item in enumerate(records, start=1):
-        values = [str(item.record[by_name[a.casefold()]] or "").strip() for a in ATTRIBUTES]
+        values = [_text(item.record[i]) for i in columns]
         empty = [a for a, v in zip(ATTRIBUTES, values) if not v]
         if empty:
             rejected.append({"row": number, "reason": f"empty {', '.join(empty)}"})

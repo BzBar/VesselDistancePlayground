@@ -2,7 +2,7 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** build และทดสอบบน Windows (ดู "งานรอบหน้า")
+**Next:** เจ้าของโปรเจกต์ pull แล้ว build/ทดสอบ ticket 15-23 บน Windows (ลองบน macOS แล้ว ยอมรับ 2026-12-01; commit และ push ตามคำสั่ง)
 
 ## สถานะล่าสุด (checkpoint 2026-11-29)
 - ticket 01-13 เสร็จ, ticket 14 โค้ดเสร็จแต่ยังรอทดสอบบน Windows, ปรับ Playback ตามคำขอหลัง ticket 13 แล้ว (เจ้าของโปรเจกต์ลองแล้วและยอมรับ)
@@ -10,6 +10,11 @@
   - pytest มี warning 2 รายการ: Starlette แจ้งเลิกใช้ `httpx` ใน TestClient และ test ที่ตั้งใจให้ port ชน
 - ไบนารี macOS จาก `build.py` สร้างก่อนการปรับ Playback ล่าสุด ต้อง build ใหม่ถ้าจะใช้
 - รันบนเครื่อง: `python3 run.py` (http://127.0.0.1:8765), รหัส Admin `changeme`
+
+## Feedback รอบ Windows (2026-11-30)
+- เจ้าของโปรเจกต์ยืนยันว่า run test และ build บน Windows ผ่าน (ยังไม่ได้ยืนยัน "Windows test checklist" ใน `README.md` รายข้อ)
+- feedback ข้อ 1-4 แตกเป็น `tickets/15` ถึง `23`
+- Backlog (ยังไม่ทำ): import ข้อมูลความสูงคลื่น (`SensorLocation`, `RecordTime`, `WaveHeightMax`, `WaveHeightSig` พร้อมจับคู่คอลัมน์) เฉลี่ยต่อ route ในโหมด Day/Custom; หน้า Spatial EDA ที่ผู้ใช้ต่อ AI agent ของตัวเองในแผง chat ด้านขวา
 
 ## งานรอบหน้า
 0. เจ้าของโปรเจกต์ลอง Legs CSV ใน Chrome ของตัวเอง
@@ -97,6 +102,54 @@
   - ไฟล์: `build.py`, `backend/app/desktop.py`, `selftest.py`, `__main__.py`, `desktop_entry.py`, `requirements-build.txt`
   - ตรวจแล้ว (macOS): pytest 126, vitest 33; `python3 build.py` ได้ไบนารี 30 MB ผ่าน self-test; ไบนารีทำ flow เต็มได้ตรงเฉลยเมื่อบล็อก tile
   - ยังไม่ได้ตรวจ: `.exe`, หน้าต่าง pywebview จริง, ดาวน์โหลดไฟล์ในหน้าต่าง, message box ตอน fallback
+
+## Feedback Batch A
+- [x] 15 ปุ่ม Edit ใน Coordinate Sheet, ป้ายชื่อ polygon (white halo), คลิกคู่ที่ซ้อนแล้วซูม
+  - ไฟล์ (`frontend/src/`): `CoordinateSheet.tsx`, `PolygonLayer.tsx` (+test), `index.css`, `AdminPanel.tsx`, `useLocations.ts`, `MapView.tsx`, `App.test.tsx`; `backend/tests/test_locations.py`
+  - สาเหตุ Edit (ยืนยันใน Chrome จริง): React ใช้ปุ่ม Edit เดิมเป็นปุ่ม submit จึงบันทึกและปิดโหมดแก้ทันที; jsdom ทำซ้ำไม่ได้
+  - ตรวจแล้ว: pytest 133, vitest 39, `npm run build` ผ่าน
+  - ยังไม่ได้ตรวจ: Windows/pywebview, halo บน Dark/Satellite, polygon หลายร้อยอัน; ป้ายทับกันได้เมื่อซูมไกล, รูปเว้าป้ายอาจอยู่นอกพื้นที่, ป้ายอยู่เหนือเรือตอน playback
+- [x] 16 คลิกขวา polygon (Edit/Disable/Delete) บนแท็บ Admin
+  - ไฟล์: `db.py` (migration `locations.disabled`), `main.py` (`PUT /api/locations/{id}/disabled`), `PolygonMenu.tsx` (ใหม่), `PolygonLayer.tsx`, `AdminPanel.tsx`, `CoordinateSheet.tsx`, `MapView.tsx`, `App.tsx`, `api.ts`, `useLocations.ts`, `test_disable.py`
+  - ตรวจแล้ว: pytest 135, vitest 46, build ผ่าน, Chrome headless; audit รวมกับ ticket 17 ผ่าน
+  - ข้อจำกัด: คลิกขวาตรงเส้นทางที่ทับ polygon ไม่ขึ้นเมนู; เมนูไม่รองรับปุ่มลูกศร; ยังไม่ได้ตรวจบน Windows
+- [x] 17 Auto Resolve การซ้อน (preview แล้ว Apply)
+  - ไฟล์: `overlaps.py`, `main.py` (`GET`/`POST /api/overlaps/resolution`), `db.py`, `test_overlaps.py`, `App.tsx`, `AdminPanel.tsx`, `api.ts`, `useLocations.ts`
+  - ตรวจแล้ว: pytest 145, vitest 47; audit พบ medium 1 ข้อ (รูปแตกเป็นหลายชิ้น) แก้แล้ว re-audit ผ่าน; Chrome headless ตรวจก่อนการแก้ข้อนี้
+  - ตัดสินระหว่างทำ: ถ้าแบ่งแล้ว location แตกเป็นหลายชิ้นหรืออยู่ซ้อนทั้งรูป ให้แก้เอง; ไม่มี undo หลัง Apply
+  - ข้อ low ที่ยังเปิด: สัดส่วน equidistant อาจต่างกันมาก (แย่สุด 98.9/1.1, เห็นใน preview); `overlaps.py` อาจ error 500 ถ้าจุด sample ฝั่งที่สองหมด (อ่านจากโค้ด); `_pieces` นับชิ้นกับรูรวมกัน; กด Auto Resolve ทิ้งรูปที่ยังไม่บันทึก; ไม่มี test อัปเกรดฐานข้อมูลเดิม (ตรวจด้วยมือผ่าน)
+- [x] 20 สัญลักษณ์เรือ (สี, รูปทรง, ขนาด, ทึบ/เส้นขอบ) ปุ่ม "Symbol" ข้างชื่อเรือในขั้นที่ 2 และไอคอนจานสีบนการ์ดตอน playback
+  - ไฟล์: `db.py` (ตาราง `vessel_symbols`), `main.py` (`GET`/`PUT /api/vessel-symbols`), `SymbolEditor.tsx`, `symbols.ts`, `useSymbols.ts`, `FilterPanel.tsx`, `PlaybackLayer.tsx`, `PlaybackHud.tsx`, `MapView.tsx`, `App.tsx`, `api.ts`, `colors.ts`, `test_symbols.py`
+  - ตรวจแล้ว: pytest 155, vitest 50, build ผ่าน, Chrome headless
+  - ยังไม่ได้ตรวจ: Windows (ตัวเลือกสีใน pywebview), basemap Dark/Satellite
+- [x] 21 กฎ Mooring Buoy (< 3 kn จึงนับ visit)
+  - ไฟล์: `spatial.py` (`tag_stays`), `calculate.py`, `main.py`, `db.py`, `scripts/perf.py`, `test_mooring.py`
+  - ตรวจแล้ว: pytest 165, vitest 50; audit รวมกับ ticket 22
+  - ตัดสินระหว่างทำ: ช่วงที่แค่ผ่านถือเป็น At Sea ทุกที่; 3.0 kn พอดีคือผ่าน
+  - ข้อจำกัด: ผลคำนวณเก่าไม่ถูกทำเป็น stale ต้องคำนวณใหม่; playback ดูทั้ง track ของเรือ ต่างจาก Month mode ได้เมื่อช่วงคร่อมเดือน
+- [x] 22 โหมด Day และ Custom Time Frame (ขั้นที่ 2 ในแผงซ้าย)
+  - ไฟล์: `calculate.py` (`window_routes`, `custom_routes`), `main.py`, `LeftPanel.tsx`, `App.tsx`, `api.ts`, `useResults.ts`, `SummaryView.tsx`, `test_windows.py`
+  - ตรวจแล้ว: pytest 179, vitest 52, build ผ่าน; 2.1M จุด/7,300 routes: คำนวณ ~4 s, ถึง Summary ~5.5 s
+  - แก้บั๊กระหว่างทาง: segmental ใกล้ 0 (8e-15) แสดง % มหาศาล ตอนนี้เป็น N/A
+  - ตัดสินระหว่างทำ: Day ไม่ใช้ช่วงวันที่; ช่วงที่มีจุดเดียวข้ามเงียบ ๆ; ช่องเวลากลับเป็น 08:00-20:00 หลัง reload; กราฟต่อ route แสดง 100 อันแรก
+  - ยังช้า: ติ๊ก route filter 2 s เมื่อมีหลายพัน route
+- [x] Audit 21+22: พบ high 2 ข้อ (Day/Custom error 500 เมื่อไฟล์ถูกตัดเป็น spike ทั้งหมด; playback ช้า 2.8 s) แก้แล้ว re-audit ผ่าน; pytest 185, vitest 52
+  - ไฟล์: `calculate.py`, `main.py` (`stay_tags` cache), `spatial.py` (`is_buoy`), `test_windows.py`, `test_playback_zones.py`
+  - ข้อ low ที่ยังเปิด: playback ดูข้ามเดือนที่ขาดหาย; speed ติดลบนับว่าต่ำกว่า 3 kn; ข้อมูลเปลี่ยนระหว่าง request อาจ error 500 หนึ่งครั้ง; มี buoy แล้ว request แรกหลังข้อมูลเปลี่ยนใช้ ~2.6 s
+- [x] 23 ค่าเฉลี่ยต่อวัน, ตารางต่อเรือ, กราฟรายวัน, จัดหน้า Summary
+  - ไฟล์: `SummaryView.tsx`, `summary.ts`, `DistanceChart.tsx`, `FilterPanel.tsx`, `App.tsx`, `api.ts`, `calculate.py`, `main.py` (`data_days`)
+  - ตรวจแล้ว: pytest 187, vitest 57, build ผ่าน; 7,300 routes ติ๊ก filter 25-134 ms
+  - ตัดสินระหว่างทำ: ค่าเฉลี่ยรวมเป็นต่อ vessel-day; % ต่อ route = คอลัมน์ Deviation % เดิม; ค่าใหม่อยู่ใน Vessels CSV แยกไฟล์; ตารางและ filter แสดง 100 แถว มีปุ่ม Show all
+  - ผลคำนวณเก่าแสดง N/A สำหรับ "Days with position data" จนกว่าจะคำนวณใหม่; ยังไม่ได้ลองดาวน์โหลด CSV ใน browser
+- [x] 18 จับคู่คอลัมน์ (telemetry, shapefile) และเลือกรูปแบบวันที่
+  - ไฟล์: `telemetry.py`, `shapefiles.py`, `main.py` (`/preview` 2 ตัว), `MappingDialog.tsx`, `mapping.ts`, `api.ts`, `useTelemetry.ts`, `useLocations.ts`, `App.tsx`, `AdminPanel.tsx`, `test_mapping.py`
+  - ตรวจแล้ว: pytest 240, vitest 59, build ผ่าน, Chrome headless; audit รวมกับ ticket 19
+  - ข้อจำกัด: ไม่รองรับปี 2 หลัก, ชื่อเดือนไทย, เศษวินาที; ไฟล์หัวตารางเดียวกันใน drop เดียวใช้รูปแบบวันที่เดิมโดยไม่ preview ซ้ำ; การจับคู่ที่จำไว้อยู่ใน localStorage
+- [x] 19 คอลัมน์ข้อความเพิ่มเติม (เลือกตอน import, แสดงในการ์ดเรือตอน playback)
+  - ไฟล์: `telemetry.py`, `db.py` (migration), `main.py`, `MappingDialog.tsx`, `PlaybackHud.tsx`, `api.ts`, `mapping.ts`, `playback.ts`, `test_extra.py`
+  - ข้อมูลที่ import ก่อนหน้านี้ต้อง import ใหม่ถึงจะมีคอลัมน์เสริม; ไม่จำกัดจำนวน/ความยาวคอลัมน์; ยังไม่ได้วัดกับ 2M จุดจริง
+- [x] Audit 18+19: พบ medium 1 ข้อ (ไฟล์ถัดไปใน drop เดียวใช้รูปแบบวันที่เดิมโดยไม่ตรวจ) แก้แล้ว re-audit ผ่าน (`useTelemetry.ts`, `App.test.tsx`)
+  - ข้อ low ที่ยังเปิด: รูปแบบ dmy/mdy ที่ใช้ซ้ำกับไฟล์ที่ทุกวัน <= 12 ยังไม่ถาม; หัวตารางต่างกันแค่ตัวพิมพ์ (`Time`/`TIME`) เลือกแล้วได้คอลัมน์แรก
 
 ## ปรับเพิ่มหลัง ticket 13
 - [x] 2026-11-29 Playback: เส้นเข้มเดิมเปลี่ยนเป็นจุด แสดงทุกจุดใน interval พร้อมตัวอักษร `hh:mm 3.5 knt` ไม่มีกล่อง, เอากล่องป้ายบนเรือออก, ปุ่มเล่นถอยหลังแบบต่อเนื่อง

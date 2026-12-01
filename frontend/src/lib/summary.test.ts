@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RouteResult } from "./api";
-import { byVessel, legsCsv, routesCsv, totals } from "./summary";
+import { byDate, byVessel, legsCsv, routesCsv, totals, vesselAverages, vesselsCsv } from "./summary";
 
 const route = (vessel: string, actual: number, segmental: number, extra: Partial<RouteResult> = {}): RouteResult => ({
   unique_fk: `Route_${vessel}`, vessel, month: "2026-10", start_ts: 1790809200, end_ts: 1790971200, flags: [],
@@ -32,5 +32,60 @@ describe("summary", () => {
     const legs = legsCsv([routes[0]]).split("\r\n");
     expect(legs[1]).toContain("Route_A,A,1,P,Q,");
     expect(legs[1].endsWith("11,10,0,N/A")).toBe(true);
+  });
+});
+
+const at = (time: string) => Date.parse(`2026-${time}:00+07:00`) / 1000;
+const span = (vessel: string, from: string, to: string, actual: number, segmental: number, day?: string) =>
+  route(vessel, actual, segmental, { start_ts: at(from), end_ts: at(to), day });
+
+describe("daily averages", () => {
+  // A: two trips sharing 2 Oct, so three days (1-3 Oct). B: one day.
+  const trips = [
+    span("A", "10-01T06:00", "10-02T05:00", 40, 30),
+    span("A", "10-02T08:00", "10-03T01:00", 20, 15),
+    span("B", "10-05T01:00", "10-05T02:00", 5, 0),
+  ];
+  const info = { data_days: { a: ["2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-09"], b: ["2026-10-05", "2026-10-06"] } };
+
+  it("divides by the distinct vessel dates the routes cover", () => {
+    const { rows, all } = vesselAverages(trips, "route", info);
+    expect(rows[0]).toMatchObject({ name: "A", routes: 2, days: 3, avgActual: 20, avgSegmental: 15, avgDeviation: 5 });
+    expect(rows[0].avgPct).toBeCloseTo(33.333, 2);
+    expect(rows[1]).toMatchObject({ name: "B", days: 1, avgActual: 5, avgSegmental: 0, avgDeviation: 5, avgPct: null });
+    expect(all).toMatchObject({ days: 4, avgActual: 16.25, avgSegmental: 11.25, avgDeviation: 5 });
+  });
+
+  it("divides by data days or calendar days of the routes' months", () => {
+    expect(vesselAverages(trips, "data", info).rows.map((r) => r.days)).toEqual([4, 2]);
+    expect(vesselAverages(trips, "calendar", info).rows.map((r) => r.days)).toEqual([31, 31]);
+    // Results saved before data dates existed.
+    expect(vesselAverages(trips, "data", {}).all).toMatchObject({ days: null, avgActual: null, avgPct: null });
+    expect(vesselAverages([], "route", info).all).toMatchObject({ days: 0, avgActual: null });
+  });
+
+  it("limits data and calendar days to the Custom date range", () => {
+    const custom = { ...info, params: { from_date: "2026-10-02", to_date: "2026-10-05" } };
+    expect(vesselAverages(trips, "data", custom).rows.map((r) => r.days)).toEqual([2, 1]);
+    expect(vesselAverages(trips, "calendar", custom).rows.map((r) => r.days)).toEqual([4, 4]);
+  });
+
+  it("counts an overnight window as its start date only", () => {
+    // The first position is after midnight, yet the window is the 31st's.
+    const night = [span("A", "10-31T20:00", "11-01T05:00", 8, 4, "2026-10-31"), span("A", "11-02T01:00", "11-02T02:00", 2, 2, "2026-11-01")];
+    expect(vesselAverages(night, "route", {}).all.days).toBe(2);
+    expect(vesselAverages(night.slice(0, 1), "calendar", {}).all.days).toBe(31);
+    expect(byDate(night)).toEqual([
+      { name: "2026-10-31", actual: 8, segmental: 4 },
+      { name: "2026-11-01", actual: 2, segmental: 2 },
+    ]);
+  });
+
+  it("writes the averages per vessel and overall to CSV", () => {
+    const lines = vesselsCsv(vesselAverages(trips, "route", info), "route").split("\r\n");
+    expect(lines[0]).toContain("VesselName,Day divisor,Routes,Days,");
+    expect(lines[1]).toBe("A,Days with a route,2,3,60,45,15,20,15,5,33.33,33.33");
+    expect(lines[2]).toBe("B,Days with a route,1,1,5,0,5,5,0,5,N/A,N/A");
+    expect(lines[3]).toBe("All vessels,Days with a route,3,4,65,45,20,16.25,11.25,5,44.44,33.33");
   });
 });

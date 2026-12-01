@@ -1,7 +1,7 @@
 import { Calculator, Play, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { Dataset } from "../lib/api";
+import type { Dataset, TimeWindow } from "../lib/api";
 import { healthLevel, LEVEL_STYLE } from "../lib/health";
 import { MODES, type Mode } from "../lib/useResults";
 import SidePanel, { type PanelProps } from "./SidePanel";
@@ -26,6 +26,8 @@ interface Props extends PanelProps {
   children?: ReactNode; // filters, shown in step 2
   mode: Mode;
   onMode: (mode: Mode) => void;
+  timeWindow: TimeWindow; // used by Custom mode
+  onTimeWindow: (timeWindow: TimeWindow) => void;
   blocked: string; // why calculation is unavailable, or empty
   calculating: boolean;
   onCalculate: () => void;
@@ -34,7 +36,7 @@ interface Props extends PanelProps {
   onPlayback: () => void;
 }
 
-export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport, children, mode, onMode, blocked, calculating, onCalculate, canPlay, playing, onPlayback }: Props) {
+export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport, children, mode, onMode, timeWindow, onTimeWindow, blocked, calculating, onCalculate, canPlay, playing, onPlayback }: Props) {
 
   function take(list: FileList | null) {
     if (list?.length && !importing) onFiles([...list]);
@@ -89,19 +91,44 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
           </Step>
 
           <Step number={2} title="Calculation Mode & Filter">
-            <div role="radiogroup" aria-label="Calculation mode" className="flex rounded-lg bg-slate-100 p-1">
+            <div role="radiogroup" aria-label="Calculation mode" className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
               {MODES.map((name) => (
                 <button
                   key={name}
                   role="radio"
                   aria-checked={mode === name}
                   onClick={() => onMode(name)}
-                  className={`flex-1 rounded-md py-1 text-xs font-medium ${mode === name ? "bg-white text-action shadow-sm" : "text-slate-500"}`}
+                  className={`rounded-md py-1 text-xs font-medium ${mode === name ? "bg-white text-action shadow-sm" : "text-slate-500"}`}
                 >
                   {name}
                 </button>
               ))}
             </div>
+            {mode === "Custom" && (
+              <fieldset className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                <legend className="mb-1 text-slate-500">Daily time window (UTC+7). An end not after the start runs overnight.</legend>
+                {(
+                  [
+                    ["From date", "date", "from_date"],
+                    ["To date", "date", "to_date"],
+                    ["Start time", "time", "start_time"],
+                    ["End time", "time", "end_time"],
+                  ] as const
+                ).map(([label, type, key]) => (
+                  <label key={key} className="min-w-0">
+                    {label}
+                    <input
+                      type={type}
+                      value={timeWindow[key] ?? ""}
+                      // An empty date means no limit.
+                      onChange={(event) => onTimeWindow({ ...timeWindow, [key]: event.target.value || (type === "date" ? null : "") })}
+                      className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1"
+                    />
+                  </label>
+                ))}
+                <p className="col-span-2 text-slate-500">Leave the dates empty to use all data.</p>
+              </fieldset>
+            )}
             {children ?? <p className="mt-2 text-xs text-slate-500">Vessel, route and date filters appear after data is imported.</p>}
           </Step>
 

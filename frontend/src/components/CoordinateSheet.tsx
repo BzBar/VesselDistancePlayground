@@ -1,5 +1,5 @@
 import { Download, Pencil, Trash2, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 
 import type { Location, LocationInput } from "../lib/api";
 
@@ -10,10 +10,11 @@ interface Props {
   locations: Location[];
   onSave: (id: number, input: LocationInput) => Promise<boolean>;
   onDelete: (location: Location) => void;
+  onEnable: (location: Location) => void;
   onClose: () => void;
 }
 
-export default function CoordinateSheet({ locations, onSave, onDelete, onClose }: Props) {
+export default function CoordinateSheet({ locations, onSave, onDelete, onEnable, onClose }: Props) {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Location | null>(null); // the row's unsaved values
   const wanted = search.trim().toLowerCase();
@@ -66,27 +67,36 @@ export default function CoordinateSheet({ locations, onSave, onDelete, onClose }
                           className="w-full rounded-md border border-slate-300 px-2 py-0.5"
                         />
                       ) : (
-                        location[field]
+                        <>
+                          {location[field]}
+                          {i === 0 && location.disabled && <span className="ml-2 rounded bg-slate-200 px-1 text-xs text-slate-600">Disabled</span>}
+                        </>
                       )}
                     </td>
                   ))}
                   <td className="px-3 py-1 font-mono tabular-nums">{location.lat.toFixed(6)}</td>
                   <td className="px-3 py-1 font-mono tabular-nums">{location.lon.toFixed(6)}</td>
                   <td className="px-3 py-1 text-right whitespace-nowrap">
+                    {/* Distinct keys: a reused Edit button would become Save mid-click and submit the form. */}
                     {draft ? (
-                      <>
+                      <Fragment key="editing">
                         <button type="submit" className="mr-2 font-semibold text-action">Save</button>
                         <button type="button" onClick={() => setEditing(null)}>Cancel</button>
-                      </>
+                      </Fragment>
                     ) : (
-                      <>
+                      <Fragment key="viewing">
+                        {location.disabled && (
+                          <button type="button" aria-label={`Enable ${location.name_cal}`} onClick={() => onEnable(location)} className="mr-3 text-xs text-action underline">
+                            Enable
+                          </button>
+                        )}
                         <button type="button" aria-label={`Edit row ${location.name_cal}`} onClick={() => setEditing(location)} className="mr-3">
                           <Pencil size={14} />
                         </button>
                         <button type="button" aria-label={`Delete ${location.name_cal}`} onClick={() => onDelete(location)} className="text-red-700">
                           <Trash2 size={14} />
                         </button>
-                      </>
+                      </Fragment>
                     )}
                   </td>
                 </tr>
