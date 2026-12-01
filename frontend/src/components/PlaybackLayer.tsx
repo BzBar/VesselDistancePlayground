@@ -2,22 +2,23 @@ import { divIcon, latLngBounds, type Marker as LeafletMarker } from "leaflet";
 import { useEffect, useMemo, useRef } from "react";
 import { Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
+import type { VesselSymbol } from "../lib/api";
 import { useClock, type Clock } from "../lib/clock";
 import { DAY_SECONDS, dayStart, pathBetween, positionAt, samplesBetween, type Position, type VesselDay } from "../lib/playback";
+import { symbolOf, symbolSvg } from "../lib/symbols";
 import TrackPoints from "./TrackPoints";
 
-/** A ship seen from above, bow pointing north. */
-const shipIcon = (color: string) =>
+const shipIcon = (color: string, symbol: VesselSymbol) =>
   divIcon({
     className: "",
-    html: `<svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 1 19 10v12H5V10Z" fill="${color}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    html: symbolSvg(color, symbol),
+    iconSize: [symbol.size, symbol.size],
+    iconAnchor: [symbol.size / 2, symbol.size / 2],
   });
 
-function Ship({ name, color, position }: { name: string; color: string; position: Position }) {
+function Ship({ name, color, symbol, position }: { name: string; color: string; symbol: VesselSymbol; position: Position }) {
   const marker = useRef<LeafletMarker>(null);
-  const icon = useMemo(() => shipIcon(color), [color]);
+  const icon = useMemo(() => shipIcon(color, symbol), [color, symbol.shape, symbol.size, symbol.style]);
   // Rotating the existing element is far cheaper than a new icon every frame.
   useEffect(() => {
     const drawing = marker.current?.getElement()?.firstElementChild as SVGElement | null | undefined;
@@ -25,7 +26,7 @@ function Ship({ name, color, position }: { name: string; color: string; position
   });
   return (
     <Marker ref={marker} position={[position.lat, position.lon]} icon={icon} opacity={position.held ? 0.4 : 1} title={name}>
-      <Tooltip direction="top" offset={[0, -14]}>{name}</Tooltip>
+      <Tooltip direction="top" offset={[0, -symbol.size / 2]}>{name}</Tooltip>
     </Marker>
   );
 }
@@ -34,10 +35,11 @@ interface Props {
   clock: Clock;
   vessels: VesselDay[];
   colors: Map<string, string>;
+  symbols: VesselSymbol[];
   darkMap: boolean;
 }
 
-export default function PlaybackLayer({ clock, vessels, colors, darkMap }: Props) {
+export default function PlaybackLayer({ clock, vessels, colors, symbols, darkMap }: Props) {
   const { t, day, interval, follow } = useClock(clock, (s) => s);
   const map = useMap();
   const start = dayStart(day);
@@ -68,7 +70,7 @@ export default function PlaybackLayer({ clock, vessels, colors, darkMap }: Props
     return (
       <span key={vessel.vessel}>
         <Polyline positions={days[i]} pathOptions={{ color, weight: 2, opacity: 0.18 }} interactive={false} />
-        {position && <Ship name={vessel.vessel} color={color} position={position} />}
+        {position && <Ship name={vessel.vessel} color={color} symbol={symbolOf(symbols, vessel.vessel)} position={position} />}
       </span>
     );
   });

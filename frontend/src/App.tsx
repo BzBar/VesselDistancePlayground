@@ -5,16 +5,21 @@ import AdminPanel from "./components/AdminPanel";
 import CoordinateSheet from "./components/CoordinateSheet";
 import FilterPanel from "./components/FilterPanel";
 import LeftPanel from "./components/LeftPanel";
+import MappingDialog from "./components/MappingDialog";
 import QualityReport from "./components/QualityReport";
+import SymbolEditor from "./components/SymbolEditor";
 import { useToast } from "./components/Toasts";
-import { fetchHealth, SERVER_DOWN } from "./lib/api";
+import { fetchHealth, SERVER_DOWN, type TimeWindow } from "./lib/api";
 import { createClock, useClock } from "./lib/clock";
 import { vesselColors } from "./lib/colors";
 import { NO_FILTERS, visibleIds, visibleRoutes } from "./lib/filters";
 import { dayOf } from "./lib/playback";
+import type { Divisor } from "./lib/summary";
+import { symbolOf } from "./lib/symbols";
 import { useLocations } from "./lib/useLocations";
 import { usePlayback } from "./lib/usePlayback";
 import { useResults, useRouteLines, type Mode } from "./lib/useResults";
+import { useSymbols } from "./lib/useSymbols";
 import { useTelemetry } from "./lib/useTelemetry";
 import AdminLock from "./views/AdminLock";
 import MapView from "./views/MapView";
@@ -46,9 +51,14 @@ export default function App() {
   const shownRoutes = visibleRoutes(results?.routes ?? [], filters);
   // With routes ticked the map shows just those routes; otherwise the whole imported tracks.
   const picked = new Set(shownRoutes.map((r) => r.unique_fk));
+  const [mode, setMode] = useState<Mode>("Month");
+  const [divisor, setDivisor] = useState<Divisor>("route"); // kept across tab changes
+  const [timeWindow, setTimeWindow] = useState<TimeWindow>({ from_date: null, to_date: null, start_time: "08:00", end_time: "20:00" });
   const blocked = !telemetry.datasets.length
     ? "Import telemetry data to calculate distances"
-    : !spatial.locations.length
+    : mode === "Custom" && !(timeWindow.start_time && timeWindow.end_time)
+      ? "Set a start time and an end time"
+      : spatial.locations.every((l) => l.disabled)
       ? "Add location polygons in Admin first"
       : spatial.overlaps.length
         ? "Locations overlap. Fix their shapes in Admin."
@@ -73,15 +83,24 @@ export default function App() {
     setPlaybackWanted(true);
   }
 
-  async function calculateNow(wanted: Mode = mode) {
-    if (!(await run(wanted))) return;
+  async function calculateNow(wanted: Mode = mode, params: Partial<TimeWindow> | undefined = wanted === "Custom" ? timeWindow : undefined) {
+    if (!(await run(wanted, params))) return;
     setFilters((current) => ({ ...current, routes: new Set() })); // old route names may be gone
     setTab("Summary");
   }
-  const colors = vesselColors(telemetry.datasets.map((d) => d.vessel));
-  const [mode, setMode] = useState<Mode>("Month");
+  const vesselNames = telemetry.datasets.map((d) => d.vessel);
+  const { symbols, save: saveSymbol } = useSymbols();
+  const [symbolFor, setSymbolFor] = useState<string | null>(null); // vessel whose symbol is being edited
+  const colors = vesselColors(vesselNames, symbols);
   const dataKey = telemetry.datasets.map((d) => d.id).sort().join();
   const admin = tab === "Admin" && spatial.unlocked;
+  // An Auto Resolve preview replaces the shapes on the map; only pairs left alone stay red.
+  const preview = spatial.resolution;
+  const newShapes = new Map(preview?.changes.map((c) => [c.id, c.geometry]));
+  const mapLocations = spatial.locations.map((l) => (newShapes.has(l.id) ? { ...l, geometry: newShapes.get(l.id)! } : l));
+  const mapOverlaps = preview
+    ? spatial.overlaps.filter((o) => preview.pairs.some((p) => !p.method && p.ids.join() === o.ids.join()))
+    : spatial.overlaps;
   const panel = { open: panelOpen, onToggle: () => setPanelOpen((open) => !open) };
 
   useEffect(() => {
@@ -112,7 +131,7 @@ export default function App() {
 
   const filterPanel =
     telemetry.datasets.length > 0 ? (
-      <FilterPanel colors={colors} filters={filters} onChange={setFilters} routeNames={results?.routes.map((r) => r.unique_fk) ?? []} />
+      <FilterPanel colors={colors} symbols={symbols} onSymbol={setSymbolFor} filters={filters} onChange={setFilters} routeNames={results?.routes.map((r) => r.unique_fk) ?? []} />
     ) : undefined;
 
   return (
@@ -160,6 +179,8 @@ export default function App() {
               onReport={telemetry.setReportId}
             mode={mode}
             onMode={setMode}
+            timeWindow={timeWindow}
+            onTimeWindow={setTimeWindow}
             blocked={blocked}
             calculating={calculating}
             onCalculate={() => calculateNow()}
@@ -176,14 +197,15 @@ export default function App() {
                 ? { clock, vessels: vesselDays, range: dayRange, onClose: () => setPlaybackWanted(false) }
                 : null
             }
-            locations={spatial.locations}
+            locations={mapLocations}
             focus={spatial.focus}
-            overlaps={spatial.overlaps}
+            overlaps={mapOverlaps}
             drawing={spatial.drawing}
             draft={spatial.draft}
             onDrawn={spatial.drawn}
             onReshaped={spatial.reshaped}
             onboarding={tab === "Map"}
+            actions={admin && !preview ? spatial : null} // no editing a previewed shape
             routes={telemetry.routes}
             shown={
               filters.routes.size
@@ -191,6 +213,8 @@ export default function App() {
                 : telemetry.routes.filter((r) => visibleIds(telemetry.datasets, filters).has(r.id!))
             }
             colors={colors}
+            symbols={symbols}
+            onSymbol={setSymbolFor}
             dataKey={dataKey}
             onView={telemetry.setView}
           />
@@ -205,18 +229,30 @@ export default function App() {
           )}
         </div>
         {admin && sheetOpen && (
-          <CoordinateSheet locations={spatial.locations} onSave={spatial.update} onDelete={spatial.remove} onClose={() => setSheetOpen(false)} />
+          <CoordinateSheet locations={spatial.locations} onSave={spatial.update} onEnable={(l) => spatial.setDisabled(l, false)} onDelete={spatial.remove} onClose={() => setSheetOpen(false)} />
         )}
         {tab === "Admin" && !spatial.unlocked && (
           <AdminLock onUnlocked={() => spatial.setUnlocked(true)} onCancel={() => setTab("Map")} />
+        )}
+        {telemetry.mapping && <MappingDialog {...telemetry.mapping} />}
+        {spatial.mapping && <MappingDialog {...spatial.mapping} />}
+        {symbolFor !== null && (
+          <SymbolEditor
+            symbol={{ ...symbolOf(symbols, symbolFor), vessel: symbolFor }}
+            defaultColor={vesselColors(vesselNames).get(symbolFor)!}
+            onSave={async (symbol) => (await saveSymbol(symbol)) && setSymbolFor(null)}
+            onClose={() => setSymbolFor(null)}
+          />
         )}
         {tab === "Summary" && (
           <SummaryView
             results={results}
             routes={shownRoutes}
             filters={filterPanel}
+            divisor={divisor}
+            onDivisor={setDivisor}
             calculating={calculating}
-            onRecalculate={() => calculateNow(results!.mode as Mode)}
+            onRecalculate={() => calculateNow(results!.mode as Mode, results!.params)}
           />
         )}
       </main>

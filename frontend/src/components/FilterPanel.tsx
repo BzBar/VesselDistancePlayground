@@ -1,18 +1,26 @@
 import { useState } from "react";
 
+import type { VesselSymbol } from "../lib/api";
 import { NO_FILTERS, type Filters } from "../lib/filters";
+import { symbolOf, symbolSvg } from "../lib/symbols";
 
 interface Props {
   colors: Map<string, string>; // one entry per vessel, in list order
   filters: Filters;
   onChange: (filters: Filters) => void;
   routeNames: string[]; // unique_fk of the last calculation
+  symbols: VesselSymbol[];
+  onSymbol: (vessel: string) => void;
 }
 
+// Day mode gives thousands of routes; drawing them all makes every tick slow.
+const LISTED = 100;
 const FIELD = "w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs";
 
-export default function FilterPanel({ colors, filters, onChange, routeNames }: Props) {
+export default function FilterPanel({ colors, filters, onChange, routeNames, symbols, onSymbol }: Props) {
   const [search, setSearch] = useState("");
+  const [allRoutes, setAllRoutes] = useState(false);
+  const listed = allRoutes ? routeNames : routeNames.filter((name, i) => i < LISTED || filters.routes.has(name));
   const vessels = [...colors.keys()];
   const shown = vessels.filter((v) => v.toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -33,12 +41,22 @@ export default function FilterPanel({ colors, filters, onChange, routeNames }: P
       </label>
       <ul className="max-h-32 space-y-1 overflow-y-auto">
         {shown.map((vessel) => (
-          <li key={vessel}>
-            <label className="flex items-center gap-2">
+          <li key={vessel} className="flex items-center gap-2">
+            <label className="flex min-w-0 flex-1 items-center gap-2">
               <input type="checkbox" className="shrink-0" checked={!filters.hidden.has(vessel)} onChange={(e) => setHidden([vessel], !e.target.checked)} />
               <span className="size-2 shrink-0 rounded-full" style={{ background: colors.get(vessel) }} aria-hidden />
               <span className="min-w-0 wrap-anywhere">{vessel}</span>
             </label>
+            <button
+              type="button"
+              aria-label={`Symbol of ${vessel}`}
+              title="Change colour, shape, size and style"
+              onClick={() => onSymbol(vessel)}
+              className="flex shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 hover:border-action"
+            >
+              <span aria-hidden dangerouslySetInnerHTML={{ __html: symbolSvg(colors.get(vessel)!, { ...symbolOf(symbols, vessel), size: 14 }) }} className="flex" />
+              Symbol
+            </button>
           </li>
         ))}
       </ul>
@@ -56,7 +74,7 @@ export default function FilterPanel({ colors, filters, onChange, routeNames }: P
         <div role="group" aria-label="Calculated routes">
           <p className="font-medium">Routes <span className="font-normal text-slate-500">(none ticked = all)</span></p>
           <ul className="max-h-32 space-y-1 overflow-y-auto">
-            {routeNames.map((name) => (
+            {listed.map((name) => (
               <li key={name}>
                 <label className="flex items-center gap-2">
                   <input
@@ -75,6 +93,11 @@ export default function FilterPanel({ colors, filters, onChange, routeNames }: P
               </li>
             ))}
           </ul>
+          {routeNames.length > LISTED && (
+            <button type="button" onClick={() => setAllRoutes(!allRoutes)} className="mt-1 font-medium text-action">
+              {allRoutes ? `Show first ${LISTED} routes` : `Show all ${routeNames.length.toLocaleString("en-US")} routes`}
+            </button>
+          )}
         </div>
       )}
       {(filters.hidden.size > 0 || filters.routes.size > 0 || filters.from || filters.to) && (

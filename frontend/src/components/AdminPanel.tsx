@@ -14,7 +14,7 @@ const SHAPES = [
 type Props = PanelProps & { spatial: ReturnType<typeof useLocations>; onSheet: () => void };
 
 export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) {
-  const { locations, overlaps, report, drawing, draft, importFiles: onFiles } = spatial;
+  const { locations, overlaps, report, drawing, draft, resolution, resolving, importFiles: onFiles } = spatial;
   const [busy, setBusy] = useState(false);
 
   async function take(list: FileList | null) {
@@ -37,7 +37,7 @@ export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) 
         >
           <Upload size={20} aria-hidden />
           {busy ? "Importing..." : "Drop shapefile parts together"}
-          <span className="text-xs">.shp .shx .dbf (.prj .cpg) with Name, LocType, Name_Cal</span>
+          <span className="text-xs">.shp .shx .dbf (.prj .cpg) then choose the Name, LocType and Name_Cal fields</span>
           <input
             type="file"
             accept=".shp,.shx,.dbf,.prj,.cpg"
@@ -86,10 +86,41 @@ export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) 
           <h2 className="mb-1 text-sm font-semibold">Overlapping locations</h2>
           <p className="mb-1">Edit their shapes. Calculation stays disabled until none overlap.</p>
           <ul>
-            {overlaps.map(({ ids, names }) => (
-              <li key={ids.join("-")} className="font-mono wrap-anywhere">{names[0]} ↔ {names[1]}</li>
+            {overlaps.map((overlap) => (
+              <li key={overlap.ids.join("-")}>
+                <button title="Zoom to the overlap" onClick={() => spatial.showOverlap(overlap)} className="cursor-pointer text-left font-mono underline wrap-anywhere">
+                  {overlap.names[0]} ↔ {overlap.names[1]}
+                </button>
+              </li>
             ))}
           </ul>
+          {resolution ? (
+            <>
+              <h3 className="mt-2 font-semibold">Preview, not saved yet</h3>
+              <ul aria-label="Auto Resolve preview" className="my-1 space-y-1 wrap-anywhere">
+                {resolution.pairs.map(({ ids, names: [a, b], method, shares, reason }) => (
+                  <li key={ids.join("-")}>
+                    {a} ↔ {b}:{" "}
+                    {method
+                      ? `${method === "straight" ? "straight cut" : "equidistant line"}, ${a} ${shares![0]}% / ${b} ${shares![1]}%`
+                      : `edit by hand (${reason})`}
+                  </li>
+                ))}
+              </ul>
+              <div className="flex gap-2">
+                <button disabled={resolving || !resolution.changes.length} onClick={spatial.applyPreview} className="flex-1 rounded-lg bg-action py-1.5 font-semibold text-white disabled:opacity-50">
+                  Apply
+                </button>
+                <button onClick={spatial.cancelResolution} className="flex-1 rounded-lg border border-slate-300 bg-white py-1.5 font-semibold">
+                  Cancel
+                </button>
+              </div>
+            </>
+          ) : (
+            <button disabled={resolving} onClick={spatial.autoResolve} className="mt-2 w-full rounded-lg bg-action py-1.5 font-semibold text-white disabled:opacity-50">
+              {resolving ? "Working..." : "Auto Resolve"}
+            </button>
+          )}
         </section>
       )}
 
@@ -105,7 +136,13 @@ export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) 
             <li key={location.id} className="flex items-center justify-between gap-2 rounded-md bg-slate-100 px-2 py-1">
               <span className="min-w-0 wrap-anywhere">
                 {location.name_cal} <span className="text-slate-500">{location.loc_type}</span>
+                {location.disabled && <span className="ml-1 font-semibold text-slate-500">Disabled</span>}
               </span>
+              {location.disabled && (
+                <button className="ml-auto shrink-0 text-action underline" aria-label={`Enable ${location.name_cal}`} onClick={() => spatial.setDisabled(location, false)}>
+                  Enable
+                </button>
+              )}
               <button className="shrink-0" aria-label={`Edit ${location.name_cal}`} onClick={() => spatial.edit(location)}>
                 <Pencil size={14} />
               </button>

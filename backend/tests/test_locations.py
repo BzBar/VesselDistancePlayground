@@ -148,3 +148,16 @@ def test_points_are_not_locations():
 def test_unusable_uploads(files, message):
     with pytest.raises(ShapefileError, match=message):
         read(files)
+
+
+def test_reshaping_moves_the_stored_centroid(tmp_path):
+    client = unlocked(tmp_path)
+    body = {"name": "n", "loc_type": "Port", "name_cal": "c", "geometry": {"type": "Polygon", "coordinates": [SQUARE]}}
+    location_id = client.post("/api/locations", json=body).json()["id"]
+    wider = [(100.0, 7.0), (100.0, 7.1), (100.3, 7.1), (100.3, 7.0), (100.0, 7.0)]
+
+    body["geometry"] = {"type": "Polygon", "coordinates": [wider]}
+    assert client.put(f"/api/locations/{location_id}", json=body).status_code == 200
+
+    stored = client.get("/api/locations").json()[0]
+    assert (stored["lat"], stored["lon"]) == pytest.approx((7.05, 100.15))

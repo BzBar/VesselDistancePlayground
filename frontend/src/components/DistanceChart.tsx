@@ -1,10 +1,10 @@
 import { BarChart } from "echarts/charts";
-import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
+import { DataZoomComponent, GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 
-echarts.use([BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
+echarts.use([BarChart, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 
 export interface Bar {
   name: string;
@@ -14,10 +14,11 @@ export interface Bar {
 
 const INK = "#475569";
 
-/** Actual against segmental distance, one pair of horizontal bars per item. */
-export default function DistanceChart({ title, items }: { title: string; items: Bar[] }) {
+/** Actual against segmental distance, one pair of bars per item: horizontal, or left to right for dates. */
+export default function DistanceChart({ title, items, dates = false }: { title: string; items: Bar[]; dates?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const height = Math.max(160, items.length * 44 + 60);
+  // Dates keep one height and zoom instead: years of them would exceed the canvas limit.
+  const height = dates ? 320 : Math.max(160, items.length * 44 + 60);
 
   useEffect(() => {
     const chart = echarts.init(box.current!);
@@ -27,16 +28,19 @@ export default function DistanceChart({ title, items }: { title: string; items: 
       color,
       barMaxWidth: 14,
       barGap: "15%",
-      itemStyle: { borderRadius: [0, 4, 4, 0] },
+      itemStyle: { borderRadius: dates ? [4, 4, 0, 0] : [0, 4, 4, 0] },
       data: items.map((item) => Number(item[key].toFixed(3))),
     });
+    const values = { type: "value" as const, axisLabel: { color: INK }, splitLine: { lineStyle: { color: "#e2e8f0" } } };
+    const names = { type: "category" as const, data: items.map((item) => item.name) };
     chart.setOption({
       animation: false,
-      grid: { left: 8, right: 24, top: 36, bottom: 8, containLabel: true },
+      grid: { left: 8, right: 24, top: 36, bottom: dates ? 48 : 8, containLabel: true },
       legend: { top: 0, left: 0, textStyle: { color: INK } },
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: (v: unknown) => `${Number(v).toFixed(3)} Nm`, renderMode: "richText" },
-      xAxis: { type: "value", axisLabel: { color: INK }, splitLine: { lineStyle: { color: "#e2e8f0" } } },
-      yAxis: { type: "category", inverse: true, data: items.map((item) => item.name), axisLabel: { color: INK, width: 220, overflow: "truncate" } },
+      xAxis: dates ? { ...names, axisLabel: { color: INK } } : values,
+      yAxis: dates ? values : { ...names, inverse: true, axisLabel: { color: INK, width: 220, overflow: "truncate" } },
+      dataZoom: dates ? [{ type: "slider", bottom: 8, height: 20 }] : [],
       series: [series("Actual", "actual", "#0284c7"), series("Segmental", "segmental", "#eb6834")],
     });
     const observer = new ResizeObserver(() => chart.resize());
@@ -45,7 +49,7 @@ export default function DistanceChart({ title, items }: { title: string; items: 
       observer.disconnect();
       chart.dispose();
     };
-  }, [items, height]);
+  }, [items, height, dates]);
 
   return (
     <figure className="rounded-xl border border-slate-200 bg-white p-3">

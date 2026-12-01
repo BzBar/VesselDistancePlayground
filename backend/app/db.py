@@ -72,6 +72,22 @@ MIGRATIONS: list[str] = [
     CREATE TRIGGER settings_revision AFTER INSERT ON app_meta WHEN NEW.key = 'exclude_spikes'
     BEGIN UPDATE app_meta SET value = value + 1 WHERE key = 'revision'; END;
     """,
+    "ALTER TABLE locations ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;",
+    # Display only, so no revision trigger: results stay current.
+    """
+    CREATE TABLE vessel_symbols (
+        vessel TEXT PRIMARY KEY COLLATE NOCASE,
+        color TEXT,  -- NULL: the palette colour
+        shape TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        style TEXT NOT NULL
+    );
+    """,
+    # Optional text columns: header names once per dataset, a JSON array of values per point. NULL: none chosen.
+    """
+    ALTER TABLE datasets ADD COLUMN extra_columns TEXT;
+    ALTER TABLE points ADD COLUMN extra TEXT;
+    """,
 ]
 
 
@@ -154,16 +170,21 @@ def save_dataset(path: Path, data: Telemetry, overwrite: bool) -> int:
             connection.execute("DELETE FROM points WHERE dataset_id = ?", (old[0],))
             connection.execute("DELETE FROM datasets WHERE id = ?", (old[0],))
         dataset_id = connection.execute(
-            "INSERT INTO datasets (vessel, month, rows_read, bad_time, bad_coords, duplicates, conflicts, gaps, longest_gap)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO datasets (vessel, month, rows_read, bad_time, bad_coords, duplicates, conflicts, gaps, longest_gap, extra_columns)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (data.vessel, data.month, data.rows_read, data.bad_time, data.bad_coords, data.duplicates, data.conflicts,
-             data.gaps, data.longest_gap),
+             data.gaps, data.longest_gap, _json(data.extra_columns)),
         ).lastrowid
         connection.executemany(
-            "INSERT INTO points (dataset_id, ts, lat, lon, speed, heading, spike) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ((dataset_id, p.ts, p.lat, p.lon, p.speed, p.heading, flag) for p, flag in zip(data.points, data.spikes)),
+            "INSERT INTO points (dataset_id, ts, lat, lon, speed, heading, spike, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ((dataset_id, p.ts, p.lat, p.lon, p.speed, p.heading, flag, _json(p.extra))
+             for p, flag in zip(data.points, data.spikes)),
         )
         return dataset_id
+
+
+def _json(values: tuple | None) -> str | None:
+    return json.dumps(values, ensure_ascii=False) if values else None
 
 
 # Lines stop gaining detail beyond this zoom (tolerance is then about 10 m).
@@ -265,7 +286,7 @@ def list_locations(path: Path) -> list[dict]:
     with connect(path) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute("SELECT * FROM locations ORDER BY name_cal").fetchall()
-    return [{**dict(row), "geometry": json.loads(row["geometry"])} for row in rows]
+    return [{**dict(row), "geometry": json.loads(row["geometry"]), "disabled": bool(row["disabled"])} for row in rows]
 
 
 class NameCalTaken(Exception):
@@ -292,44 +313,108 @@ def save_location(path: Path, location: Location, location_id: int | None = None
         raise NameCalTaken(location.name_cal) from error
 
 
+def save_shapes(path: Path, locations: list[tuple[int, Location]], expected_revision: int) -> bool:
+    """Update several (id, location) pairs at once, or nothing if anything changed since."""
+    with connect(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if _revision(connection) != expected_revision:
+            return False
+        connection.executemany(
+            "UPDATE locations SET name = ?, loc_type = ?, name_cal = ?, geometry = ?, lat = ?, lon = ? WHERE id = ?",
+            [(*_location_values(location), location_id) for location_id, location in locations],
+        )
+        return True
+
+
+def set_location_disabled(path: Path, location_id: int, disabled: bool) -> bool:
+    with connect(path) as connection:
+        sql = "UPDATE locations SET disabled = ? WHERE id = ?"
+        return connection.execute(sql, (disabled, location_id)).rowcount > 0
+
+
 def delete_location(path: Path, location_id: int) -> bool:
     with connect(path) as connection:
         return connection.execute("DELETE FROM locations WHERE id = ?", (location_id,)).rowcount > 0
 
 
-def track(path: Path, dataset_id: int) -> tuple[list[int], list[float], list[float]] | None:
-    """(ts, lat, lon) columns used for calculation, or None if the dataset does not exist."""
+def track(path: Path, dataset_id: int) -> tuple[list, list, list, list] | None:
+    """(ts, lat, lon, speed) columns used for calculation, or None if the dataset does not exist."""
     with connect(path) as connection:
         if not connection.execute("SELECT 1 FROM datasets WHERE id = ?", (dataset_id,)).fetchone():
             return None
         keep = "AND spike = 0" if exclude_spikes(connection) else ""
         rows = connection.execute(
-            f"SELECT ts, lat, lon FROM points WHERE dataset_id = ? {keep} ORDER BY ts", (dataset_id,)
+            f"SELECT ts, lat, lon, speed FROM points WHERE dataset_id = ? {keep} ORDER BY ts", (dataset_id,)
         ).fetchall()
-    return tuple(map(list, zip(*rows))) if rows else ([], [], [])
+    return _columns(rows)
+
+
+def vessel_track(path: Path, vessel: str) -> tuple[list, list, list, list]:
+    """The same columns over every month of one vessel."""
+    with connect(path) as connection:
+        keep = "AND p.spike = 0" if exclude_spikes(connection) else ""
+        rows = connection.execute(
+            "SELECT p.ts, p.lat, p.lon, p.speed FROM datasets d JOIN points p ON p.dataset_id = d.id"
+            f" WHERE d.vessel = ? {keep} ORDER BY p.ts", (vessel,)
+        ).fetchall()
+    return _columns(rows)
+
+
+def _columns(rows: list) -> tuple[list, list, list, list]:
+    return tuple(map(list, zip(*rows))) if rows else ([], [], [], [])
 
 
 def playback(path: Path, vessels: list[str], start: int, end: int) -> list[dict]:
-    """Each vessel's positions in [start, end), plus one on each side for interpolation."""
+    """Each vessel's positions in [start, end), plus one on each side for interpolation.
+
+    A position of a dataset with optional columns gains a sixth item, {header: text}."""
     result = []
     with connect(path) as connection:
         keep = "AND p.spike = 0" if exclude_spikes(connection) else ""
         source = f"FROM datasets d JOIN points p ON p.dataset_id = d.id WHERE d.vessel = ? {keep}"
-        columns = "p.ts, p.lat, p.lon, p.speed, p.heading"
         for vessel in vessels:
+            names = {
+                dataset_id: json.loads(headers)
+                for dataset_id, headers in connection.execute(
+                    "SELECT id, extra_columns FROM datasets WHERE vessel = ? AND extra_columns IS NOT NULL", (vessel,)
+                )
+            }
+            columns = "p.ts, p.lat, p.lon, p.speed, p.heading" + (", p.dataset_id, p.extra" if names else "")
             first, last, name = connection.execute(f"SELECT MIN(p.ts), MAX(p.ts), MIN(d.vessel) {source}", (vessel,)).fetchone()
             if first is None or last < start or first >= end:
                 continue  # not active on this day
             before = connection.execute(f"SELECT {columns} {source} AND p.ts < ? ORDER BY p.ts DESC LIMIT 1", (vessel, start)).fetchall()
             inside = connection.execute(f"SELECT {columns} {source} AND p.ts >= ? AND p.ts < ? ORDER BY p.ts", (vessel, start, end)).fetchall()
             after = connection.execute(f"SELECT {columns} {source} AND p.ts >= ? ORDER BY p.ts LIMIT 1", (vessel, end)).fetchall()
-            result.append({"vessel": name, "first_ts": first, "last_ts": last, "points": before + inside + after})
+            points = before + inside + after
+            if names:
+                points = [
+                    p[:5] if p[6] is None else (*p[:5], dict(zip(names[p[5]], json.loads(p[6])))) for p in points
+                ]
+            result.append({"vessel": name, "first_ts": first, "last_ts": last, "points": points})
     return result
+
+
+def list_symbols(path: Path) -> list[dict]:
+    with connect(path) as connection:
+        connection.row_factory = sqlite3.Row
+        return [dict(row) for row in connection.execute("SELECT * FROM vessel_symbols ORDER BY vessel")]
+
+
+def save_symbol(path: Path, symbol: dict) -> None:
+    with connect(path) as connection:
+        connection.execute(
+            "INSERT OR REPLACE INTO vessel_symbols VALUES (:vessel, :color, :shape, :size, :style)", symbol
+        )
+
+
+def _revision(connection: sqlite3.Connection) -> int:
+    return int(connection.execute("SELECT value FROM app_meta WHERE key = 'revision'").fetchone()[0])
 
 
 def revision(path: Path) -> int:
     with connect(path) as connection:
-        return int(connection.execute("SELECT value FROM app_meta WHERE key = 'revision'").fetchone()[0])
+        return _revision(connection)
 
 
 def save_results(path: Path, results: dict) -> None:

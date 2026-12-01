@@ -5,11 +5,20 @@ import DistanceChart from "../components/DistanceChart";
 import type { Distances, Results, RouteResult } from "../lib/api";
 import { fixed } from "../lib/format";
 import { formatTime } from "../lib/health";
-import { byVessel, legsCsv, routesCsv, totals } from "../lib/summary";
+import { byDate, DIVISORS, legsCsv, routesCsv, totals, vesselAverages, vesselsCsv, type Divisor } from "../lib/summary";
 import Placeholder from "./Placeholder";
 
 const FLAGS: Record<string, string> = { signal_gap: "Signal gap > 2 h", single_visit: "Single visit" };
+// Day mode gives thousands of routes; a taller chart than this exceeds the browser's canvas limit.
+const CHART_ROUTES = 100;
+// Rows drawn until asked for all of them.
+const TABLE_ROWS = 100;
 const NUMBER = "px-3 py-1.5 text-right font-mono tabular-nums";
+const BOX = "overflow-x-auto rounded-xl border border-slate-200 bg-white";
+const HEADING = "text-xs font-semibold tracking-wide text-slate-500 uppercase";
+
+const number = (value: number | null, decimals: number) => (value === null ? "N/A" : fixed(value, decimals));
+const percent = (value: number | null) => (value === null ? "N/A" : `${fixed(value, 2)}%`);
 
 function Deviation({ value, results }: { value: Distances; results: Results }) {
   const pct = value.deviation_pct;
@@ -20,7 +29,7 @@ function Deviation({ value, results }: { value: Distances; results: Results }) {
       <td className={NUMBER}>{fixed(value.segmental_nm, 3)}</td>
       <td className={NUMBER}>{fixed(value.deviation_nm, 3)}</td>
       <td className={NUMBER}>
-        <span className={`rounded px-1 ${colour}`}>{pct === null ? "N/A" : `${fixed(pct, 2)}%`}</span>
+        <span className={`rounded px-1 ${colour}`}>{percent(pct)}</span>
       </td>
     </>
   );
@@ -46,8 +55,8 @@ function RouteRows({ route, results }: { route: RouteResult; results: Results })
         <Deviation value={route} results={results} />
       </tr>
       {open &&
-        route.legs.map((leg) => (
-          <tr key={leg.start_ts} className="bg-slate-50 text-xs">
+        route.legs.map((leg, i) => (
+          <tr key={i} className="bg-slate-50 text-xs">
             <td className="py-1 pr-3 pl-9">{leg.from} → {leg.to}</td>
             <td className="px-3 py-1 font-mono tabular-nums">
               {formatTime(leg.start_ts)} → {formatTime(leg.end_ts)}
@@ -61,7 +70,7 @@ function RouteRows({ route, results }: { route: RouteResult; results: Results })
 
 function Card({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
-    <div role="group" aria-label={label} className="rounded-xl border border-slate-200 bg-white p-3">
+    <div role="group" aria-label={label} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="font-mono text-2xl font-semibold tabular-nums">
         {value} {unit && <span className="text-sm font-normal text-slate-500">{unit}</span>}
@@ -93,89 +102,161 @@ interface Props {
   results: Results | null;
   routes: RouteResult[]; // after filtering
   filters?: ReactNode;
+  divisor: Divisor;
+  onDivisor: (divisor: Divisor) => void;
   calculating: boolean;
   onRecalculate: () => void;
 }
 
-export default function SummaryView({ results, routes, filters, calculating, onRecalculate }: Props) {
-  // Memoised so the charts are not rebuilt on every unrelated render.
+export default function SummaryView({ results, routes, filters, divisor, onDivisor, calculating, onRecalculate }: Props) {
+  const [allRows, setAllRows] = useState(false);
+  // Memoised: the charts are not rebuilt, nor thousands of CSV rows rewritten, on unrelated renders.
   const key = routes.map((r) => r.unique_fk).join();
-  const perRoute = useMemo(() => routes.map((r) => ({ name: r.unique_fk, actual: r.actual_nm, segmental: r.segmental_nm })), [results, key]);
-  const perVessel = useMemo(() => byVessel(routes), [results, key]);
+  const perRoute = useMemo(() => routes.slice(0, CHART_ROUTES).map((r) => ({ name: r.unique_fk, actual: r.actual_nm, segmental: r.segmental_nm })), [results, key]);
+  const averages = useMemo(() => vesselAverages(routes, divisor, results ?? {}), [results, key, divisor]);
+  const perDate = useMemo(() => (results?.mode === "Day" || results?.mode === "Custom" ? byDate(routes) : []), [results, key]);
+  const routeFiles = useMemo(() => (routes.length ? { routes: routesCsv(routes), legs: legsCsv(routes) } : null), [results, key]);
 
   if (!results) {
     return <Placeholder icon={ChartColumn} title="No results yet" text="Import telemetry and calculate distances to see KPIs, charts and the results table." />;
   }
   const sum = totals(routes);
+  const { rows, all } = averages;
 
   return (
     <div className="absolute inset-0 flex bg-panel text-sm">
       {filters && <aside aria-label="Result filters" className="w-64 shrink-0 overflow-y-auto border-r border-slate-200 p-3">{filters}</aside>}
-      <div className="min-w-0 flex-1 space-y-3 overflow-auto p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto font-semibold">
-            {results.mode} results <span className="font-normal text-slate-500">(Nm, times in UTC+7)</span>
-          </h2>
+      <div className="min-w-0 flex-1 overflow-auto">
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-3">
+          <div className="mr-auto">
+            <h2 className="text-base font-semibold">{results.mode} results</h2>
+            <p className="text-xs text-slate-500">Distances in Nm, times in UTC+7</p>
+          </div>
           {(
             [
-              ["Routes CSV", "routes", routesCsv],
-              ["Legs CSV", "legs", legsCsv],
+              ["Vessels CSV", "vessels", routes.length ? vesselsCsv(averages, divisor) : null],
+              ["Routes CSV", "routes", routeFiles?.routes ?? null],
+              ["Legs CSV", "legs", routeFiles?.legs ?? null],
             ] as const
-          ).map(([label, name, build]) => (
-            <CsvLink key={name} label={label} filename={`${name}_${results.mode}.csv`} text={routes.length ? build(routes) : null} />
+          ).map(([label, name, text]) => (
+            <CsvLink key={name} label={label} filename={`${name}_${results.mode}.csv`} text={text} />
           ))}
         </div>
 
-        {results.stale && (
-          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-warn bg-amber-50 p-3 text-amber-900">
-            <span className="rounded-full bg-warn px-2 text-xs font-bold text-white">Stale</span>
-            <span className="mr-auto">Data, locations or settings changed after this calculation.</span>
-            <button onClick={onRecalculate} disabled={calculating} className="rounded-lg bg-action px-3 py-1 font-semibold text-white disabled:opacity-50">
-              {calculating ? "Calculating..." : "Calculate again"}
-            </button>
-          </div>
-        )}
-        {results.warnings.length > 0 && (
-          <ul aria-label="Calculation warnings" className="rounded-xl border border-warn bg-amber-50 p-3 text-xs text-amber-800">
-            {results.warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        )}
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Card label="Routes" value={sum.routes.toLocaleString("en-US")} />
-          <Card label="Total actual" value={fixed(sum.actual, 2)} unit="Nm" />
-          <Card label="Total segmental" value={fixed(sum.segmental, 2)} unit="Nm" />
-          <Card label="Total deviation" value={fixed(sum.deviation, 2)} unit="Nm" />
-          <Card label="Average deviation" value={sum.averagePct === null ? "N/A" : `${fixed(sum.averagePct, 2)}%`} />
-        </div>
-
-        {routes.length > 0 && (
-          <div className="grid gap-3 xl:grid-cols-2">
-            <DistanceChart title="Actual vs segmental per route" items={perRoute} />
-            <DistanceChart title="Actual vs segmental per vessel" items={perVessel} />
-          </div>
-        )}
-
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-left">
-            <thead className="bg-slate-100 text-xs">
-              <tr>
-                <th className="px-3 py-2">Route</th>
-                <th className="px-3 py-2">Start → End</th>
-                {["Actual", "Segmental", "Deviation", "Deviation %"].map((name) => (
-                  <th key={name} className="px-3 py-2 text-right">{name}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {routes.map((route) => (
-                <RouteRows key={route.unique_fk} route={route} results={results} />
+        <div className="space-y-5 p-4">
+          {results.stale && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-warn bg-amber-50 p-3 text-amber-900">
+              <span className="rounded-full bg-warn px-2 text-xs font-bold text-white">Stale</span>
+              <span className="mr-auto">Data, locations or settings changed after this calculation.</span>
+              <button onClick={onRecalculate} disabled={calculating} className="rounded-lg bg-action px-3 py-1 font-semibold text-white disabled:opacity-50">
+                {calculating ? "Calculating..." : "Calculate again"}
+              </button>
+            </div>
+          )}
+          {results.warnings.length > 0 && (
+            <ul aria-label="Calculation warnings" className="max-h-24 overflow-y-auto rounded-xl border border-warn bg-amber-50 p-3 text-xs text-amber-800">
+              {results.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
               ))}
-            </tbody>
-          </table>
-          {routes.length === 0 && <p className="p-4 text-center text-slate-500">No routes to show.</p>}
+            </ul>
+          )}
+
+          <section aria-label="Totals" className="space-y-2">
+            <h3 className={HEADING}>Totals</h3>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+              <Card label="Routes" value={sum.routes.toLocaleString("en-US")} />
+              <Card label="Total actual" value={fixed(sum.actual, 2)} unit="Nm" />
+              <Card label="Total segmental" value={fixed(sum.segmental, 2)} unit="Nm" />
+              <Card label="Total deviation" value={fixed(sum.deviation, 2)} unit="Nm" />
+              <Card label="Mean route deviation" value={percent(sum.averagePct)} />
+            </div>
+          </section>
+
+          <section aria-label="Daily averages" className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className={HEADING}>Daily averages, per vessel-day</h3>
+              <label className="flex items-center gap-2 text-xs text-slate-600">
+                Per day divisor
+                <select value={divisor} onChange={(e) => onDivisor(e.target.value as Divisor)} className="rounded-md border border-slate-300 bg-white px-2 py-1">
+                  {Object.entries(DIVISORS).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {divisor === "data" && !results.data_days && <p className="text-xs text-amber-700">These results have no data dates. Calculate again to use this divisor.</p>}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+              <Card label="Days" value={all.days === null ? "N/A" : all.days.toLocaleString("en-US")} />
+              <Card label="Average actual" value={number(all.avgActual, 2)} unit="Nm/day" />
+              <Card label="Average segmental" value={number(all.avgSegmental, 2)} unit="Nm/day" />
+              <Card label="Average deviation" value={number(all.avgDeviation, 2)} unit="Nm/day" />
+              <Card label="Average deviation %" value={percent(all.avgPct)} />
+            </div>
+          </section>
+
+          {routes.length > 0 && (
+            <>
+              <div className={BOX}>
+                <table aria-label="Vessel averages" className="w-full text-left">
+                  <thead className="bg-slate-100 text-xs">
+                    <tr>
+                      <th className="px-3 py-2">Vessel</th>
+                      {["Routes", "Days", "Total actual", "Total segmental", "Total deviation", "Avg actual / day", "Avg segmental / day", "Avg deviation / day", "Avg deviation %"].map((name) => (
+                        <th key={name} className="px-3 py-2 text-right">{name}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {rows.map((row) => (
+                      <tr key={row.name}>
+                        <td className="px-3 py-1.5 font-medium">{row.name}</td>
+                        <td className={NUMBER}>{row.routes}</td>
+                        <td className={NUMBER}>{row.days ?? "N/A"}</td>
+                        {[row.actual, row.segmental, row.deviation, row.avgActual, row.avgSegmental, row.avgDeviation].map((value, i) => (
+                          <td key={i} className={NUMBER}>{number(value, 3)}</td>
+                        ))}
+                        <td className={NUMBER}>{percent(row.avgPct)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {perDate.length > 0 && <DistanceChart title="Actual vs segmental by date" items={perDate} dates />}
+              <div className="grid gap-3 xl:grid-cols-2">
+                <DistanceChart
+                  title={`Actual vs segmental per route${routes.length > CHART_ROUTES ? `, first ${CHART_ROUTES} of ${routes.length.toLocaleString("en-US")}` : ""}`}
+                  items={perRoute}
+                />
+                <DistanceChart title="Actual vs segmental per vessel" items={rows} />
+              </div>
+            </>
+          )}
+
+          <div className={BOX}>
+            <table aria-label="Route results" className="w-full text-left">
+              <thead className="bg-slate-100 text-xs">
+                <tr>
+                  <th className="px-3 py-2">Route</th>
+                  <th className="px-3 py-2">Start → End</th>
+                  {["Actual", "Segmental", "Deviation", "Deviation %"].map((name) => (
+                    <th key={name} className="px-3 py-2 text-right">{name}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(allRows ? routes : routes.slice(0, TABLE_ROWS)).map((route) => (
+                  <RouteRows key={route.unique_fk} route={route} results={results} />
+                ))}
+              </tbody>
+            </table>
+            {routes.length === 0 && <p className="p-4 text-center text-slate-500">No routes to show.</p>}
+            {routes.length > TABLE_ROWS && (
+              <button onClick={() => setAllRows(!allRows)} className="w-full border-t border-slate-200 p-2 text-xs font-medium text-action">
+                {allRows ? `Show first ${TABLE_ROWS} rows` : `Show all ${routes.length.toLocaleString("en-US")} rows`}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

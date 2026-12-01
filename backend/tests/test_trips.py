@@ -21,7 +21,7 @@ def track(stops, month="2026-10", day=1, vessel="MV A"):
     year, number = map(int, month.split("-"))
     start = int(datetime(year, number, day, tzinfo=LOCAL).timestamp())
     lons = [SEA if s is None else 100.0 + NAMES.index(s) for s in stops]
-    return Track(1, vessel, month, [start + i * 3600 for i in range(len(lons))], [7.0] * len(lons), lons)
+    return Track(1, vessel, month, [start + i * 3600 for i in range(len(lons))], [7.0] * len(lons), lons, [8.0] * len(lons))
 
 
 def run(mode, *tracks):

@@ -5,19 +5,21 @@ import time
 from datetime import date, datetime
 import sys
 from pathlib import Path
+from typing import Literal
 
+import numpy as np
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
-from pydantic import Base64Bytes, BaseModel
+from pydantic import Base64Bytes, BaseModel, Field, TypeAdapter, ValidationError
 from shapely import force_2d
-from shapely.geometry import shape
+from shapely.geometry import mapping, shape
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db, export, shapefiles, telemetry
-from .calculate import MODES, Track
-from .overlaps import find_overlaps
-from .spatial import AT_SEA, tag_points, visits
+from .calculate import MODES, Track, data_days
+from .overlaps import find_overlaps, resolve_overlaps
+from .spatial import AT_SEA, is_buoy, tag_points, tag_stays, visits
 from .config import load_config, user_data_dir
 
 # A packaged build unpacks its files into sys._MEIPASS.
@@ -40,6 +42,29 @@ class Upload(BaseModel):
 
 class ShapefileUpload(BaseModel):
     files: list[Upload]
+    mapping: dict[str, str] | None = None  # attribute to field name
+
+
+MAPPING = TypeAdapter(dict[str, str])
+NAMES = TypeAdapter(list[str])
+
+
+def telemetry_upload(
+    data: bytes = Body(media_type="application/octet-stream"),
+    mapping: str | None = None,  # JSON object: field to column name
+    date_format: str = "auto",
+    pattern: str = "",
+    content_type: str = Header(""),
+) -> tuple:
+    """The raw file and how to read it, shared by preview and import."""
+    # This type forces a CORS preflight, so another web page cannot upload here.
+    if content_type != "application/octet-stream":
+        raise HTTPException(415, "Send the file as application/octet-stream.")
+    try:
+        columns = None if mapping is None else MAPPING.validate_json(mapping)
+    except ValidationError as error:
+        raise HTTPException(422, "The column mapping is not valid.") from error
+    return data, columns, date_format, pattern
 
 
 class LocationBody(BaseModel):
@@ -63,8 +88,33 @@ def to_location(body: LocationBody) -> shapefiles.Location:
     return shapefiles.Location(*values, geometry)
 
 
+class Disabled(BaseModel):
+    disabled: bool
+
+
+class Resolution(BaseModel):
+    revision: int  # of the preview being applied
+
+
+class Symbol(BaseModel):
+    # These end up inside SVG and HTML strings on the map, so nothing free-form but the name.
+    vessel: str = Field(min_length=1)
+    color: str | None = Field(pattern=r"^#[0-9a-fA-F]{6}$")  # None: the palette colour
+    shape: Literal["ship", "arrow", "triangle", "circle", "diamond"]
+    size: int = Field(ge=16, le=48)  # pixels
+    style: Literal["filled", "outline"]
+
+
+CLOCK = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+
+
 class Calculation(BaseModel):
     mode: str
+    # Custom mode only: the dates (default all data) and the daily window.
+    from_date: date | None = None
+    to_date: date | None = None
+    start_time: str | None = Field(None, pattern=CLOCK)
+    end_time: str | None = Field(None, pattern=CLOCK)
 
 
 def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -> FastAPI:
@@ -84,17 +134,25 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     def health() -> dict:
         return {"status": "ok", "schema_version": db.schema_version(db_path)}
 
+    @app.post("/api/telemetry/preview")
+    def preview_telemetry(upload: tuple = Depends(telemetry_upload)) -> dict:
+        try:
+            return telemetry.preview(*upload)
+        except telemetry.TelemetryError as error:
+            raise HTTPException(422, str(error)) from error
+
     @app.post("/api/telemetry", status_code=201)
     def import_telemetry(
-        data: bytes = Body(media_type="application/octet-stream"),
+        upload: tuple = Depends(telemetry_upload),
         overwrite: bool = False,
-        content_type: str = Header(""),
+        extra: str | None = None,  # JSON array of optional column names
     ) -> dict:
-        # This type forces a CORS preflight, so another web page cannot upload here.
-        if content_type != "application/octet-stream":
-            raise HTTPException(415, "Send the file as application/octet-stream.")
         try:
-            parsed = telemetry.parse(data)
+            names = None if extra is None else NAMES.validate_json(extra)
+        except ValidationError as error:
+            raise HTTPException(422, "The list of extra columns is not valid.") from error
+        try:
+            parsed = telemetry.parse(*upload, names)
             dataset_id = db.save_dataset(db_path, parsed, overwrite)
         except telemetry.TelemetryError as error:
             raise HTTPException(422, str(error)) from error
@@ -110,6 +168,14 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     def update_settings(new: Settings) -> Settings:
         db.set_exclude_spikes(db_path, new.exclude_spikes)
         return new
+
+    @app.get("/api/vessel-symbols")
+    def vessel_symbols() -> list[Symbol]:
+        return db.list_symbols(db_path)
+
+    @app.put("/api/vessel-symbols", status_code=204)
+    def save_vessel_symbol(body: Symbol) -> None:
+        db.save_symbol(db_path, body.model_dump())
 
     # One local user: unlocked until the application is restarted.
     app.state.unlocked = False
@@ -128,6 +194,10 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
             raise HTTPException(403, "Wrong passphrase.")
         app.state.unlocked = True
         return {"unlocked": True}
+
+    def active_locations() -> list[dict]:
+        """What tagging and overlap checks see: disabled locations do not exist for them."""
+        return [l for l in db.list_locations(db_path) if not l["disabled"]]
 
     @app.get("/api/locations")
     def locations() -> list[dict]:
@@ -150,6 +220,11 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     def update_location(location_id: int, body: LocationBody) -> dict:
         return store(body, location_id)
 
+    @app.put("/api/locations/{location_id}/disabled", status_code=204, dependencies=[Depends(require_admin)])
+    def disable_location(location_id: int, body: Disabled) -> None:
+        if not db.set_location_disabled(db_path, location_id, body.disabled):
+            raise HTTPException(404, "This location no longer exists.")
+
     @app.delete("/api/locations/{location_id}", status_code=204, dependencies=[Depends(require_admin)])
     def delete_location(location_id: int) -> None:
         if not db.delete_location(db_path, location_id):
@@ -168,12 +243,40 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
 
     @app.get("/api/overlaps")
     def overlaps() -> list[dict]:
-        return find_overlaps(db.list_locations(db_path))
+        return find_overlaps(active_locations())
+
+    @app.get("/api/overlaps/resolution", dependencies=[Depends(require_admin)])
+    def preview_resolution() -> dict:
+        revision = db.revision(db_path)  # read first: a later change makes Apply refuse
+        pairs, changes = resolve_overlaps(active_locations())
+        return {
+            "revision": revision, "pairs": pairs,
+            "changes": [{"id": i, "geometry": mapping(g)} for i, g in changes.items()],
+        }
+
+    @app.post("/api/overlaps/resolution", status_code=204, dependencies=[Depends(require_admin)])
+    def apply_resolution(body: Resolution) -> None:
+        # Recomputed here, so the client never supplies the shapes. save_shapes checks the revision.
+        locations = {l["id"]: l for l in active_locations()}
+        _, changes = resolve_overlaps(list(locations.values()))
+        updated = [
+            (i, shapefiles.Location(locations[i]["name"], locations[i]["loc_type"], locations[i]["name_cal"], g))
+            for i, g in changes.items()
+        ]
+        if not db.save_shapes(db_path, updated, body.revision):
+            raise HTTPException(409, "Locations changed since the preview. Run Auto Resolve again.")
+
+    @app.post("/api/locations/shapefile/preview", dependencies=[Depends(require_admin)])
+    def preview_shapefile(body: ShapefileUpload) -> dict:
+        try:
+            return shapefiles.preview({f.name: f.data for f in body.files})
+        except shapefiles.ShapefileError as error:
+            raise HTTPException(422, str(error)) from error
 
     @app.post("/api/locations/shapefile", dependencies=[Depends(require_admin)])
     def import_shapefile(body: ShapefileUpload) -> dict:
         try:
-            rows, rejected, warnings = shapefiles.read({f.name: f.data for f in body.files})
+            rows, rejected, warnings = shapefiles.read({f.name: f.data for f in body.files}, body.mapping)
         except shapefiles.ShapefileError as error:
             raise HTTPException(422, str(error)) from error
         added, duplicates = db.add_locations(db_path, rows)
@@ -189,9 +292,9 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
         columns = db.track(db_path, dataset_id)
         if columns is None:
             raise HTTPException(404, "This data no longer exists.")
-        ts, lats, lons = columns
-        locations = db.list_locations(db_path)
-        tags = tag_points(lats, lons, [l["geometry"] for l in locations])
+        ts, lats, lons, speeds = columns
+        locations = active_locations()
+        tags = tag_stays(lats, lons, speeds, locations)
         return {
             "points": len(ts),
             "inside": int((tags != AT_SEA).sum()),
@@ -217,18 +320,27 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
         """Calculate every imported dataset; map filters play no part."""
         if body.mode not in MODES:
             raise HTTPException(422, f"Unknown mode {body.mode!r}.")
+        window = {}
+        if body.mode == "Custom":
+            if body.start_time is None or body.end_time is None:
+                raise HTTPException(422, "Custom mode needs a start time and an end time.")
+            if body.from_date and body.to_date and body.from_date > body.to_date:
+                raise HTTPException(422, "The From date is after the To date.")
+            window = body.model_dump(exclude={"mode"})
         revision = db.revision(db_path)  # read first: a change during the run leaves the result stale
-        locations = db.list_locations(db_path)
+        locations = active_locations()
         if find_overlaps(locations):
             raise HTTPException(409, "Locations overlap. Fix their shapes in Admin first.")
         tracks = [
             Track(d["id"], d["vessel"], d["month"], *db.track(db_path, d["id"]))
             for d in db.list_datasets(db_path)
         ]
-        routes, warnings = MODES[body.mode](tracks, locations)
+        routes, warnings = MODES[body.mode](tracks, locations, **window)
         db.save_results(db_path, {
             "mode": body.mode, "calculated_at": int(time.time()), "revision": revision,
             "routes": routes, "warnings": warnings,
+            "data_days": data_days(tracks, **({"start_time": body.start_time, "end_time": body.end_time} if window else {})),
+            "params": body.model_dump(mode="json", exclude={"mode"}) if window else {},
         })
         return with_thresholds(db.load_results(db_path))
 
@@ -245,17 +357,33 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
             raise HTTPException(404, "This route is not in the last calculation.")
         return db.route_line(db_path, route, zoom)
 
+    # vessel -> (revision, timestamps, tags). The revision moves on imports, polygon edits, disable and the spike toggle.
+    zone_cache: dict[str, tuple[int, np.ndarray, np.ndarray]] = {}
+
+    def stay_tags(vessel: str, revision: int, locations: list[dict], points: list[tuple]) -> np.ndarray:
+        """The location index of each playback position, or AT_SEA."""
+        if not any(is_buoy(l) for l in locations):
+            return tag_points([p[1] for p in points], [p[2] for p in points], [l["geometry"] for l in locations])
+        cached = zone_cache.get(vessel)
+        if cached is None or cached[0] != revision:
+            # The whole track, because a stay that began on another day decides this one.
+            ts, lats, lons, speeds = db.vessel_track(db_path, vessel)
+            cached = zone_cache[vessel] = (revision, np.array(ts), tag_stays(lats, lons, speeds, locations))
+        return cached[2][np.searchsorted(cached[1], [p[0] for p in points])]
+
     @app.get("/api/playback")
     def playback(day: date, vessel: list[str] = Query([])) -> list[dict]:
-        """One UTC+7 day of positions for the chosen vessels."""
+        """One UTC+7 day of positions for the chosen vessels.
+
+        A position is [ts, lat, lon, speed, heading, location name], then {header: text} if it has extras."""
         start = int(datetime(day.year, day.month, day.day, tzinfo=telemetry.LOCAL).timestamp())
+        revision = db.revision(db_path)  # read first: a later change invalidates what is cached now
         vessels = db.playback(db_path, vessel, start, start + 86400)
-        locations = db.list_locations(db_path)
-        shapes = [l["geometry"] for l in locations]
+        locations = active_locations()
         for entry in vessels:
             # Each position gains the name of the location it is in, or None at sea.
-            tags = tag_points([p[1] for p in entry["points"]], [p[2] for p in entry["points"]], shapes)
-            entry["points"] = [(*p, None if t == AT_SEA else locations[t]["name"]) for p, t in zip(entry["points"], tags)]
+            tags = stay_tags(entry["vessel"], revision, locations, entry["points"])
+            entry["points"] = [(*p[:5], None if tag == AT_SEA else locations[tag]["name"], *p[5:]) for p, tag in zip(entry["points"], tags)]
         return vessels
 
     @app.get("/api/routes")

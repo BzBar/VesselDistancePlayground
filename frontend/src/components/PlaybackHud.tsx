@@ -1,4 +1,4 @@
-import { LocateFixed } from "lucide-react";
+import { LocateFixed, Palette } from "lucide-react";
 
 import { useClock, type Clock } from "../lib/clock";
 import { formatTime } from "../lib/health";
@@ -8,10 +8,11 @@ interface Props {
   clock: Clock;
   vessels: VesselDay[];
   colors: Map<string, string>;
+  onSymbol?: (vessel: string) => void;
 }
 
 /** Live telemetry of every vessel on the timeline. */
-export default function PlaybackHud({ clock, vessels, colors }: Props) {
+export default function PlaybackHud({ clock, vessels, colors, onSymbol }: Props) {
   const { t, follow } = useClock(clock, (s) => s);
 
   return (
@@ -35,6 +36,14 @@ export default function PlaybackHud({ clock, vessels, colors }: Props) {
               <span className="size-2 rounded-full" style={{ background: colors.get(vessel.vessel) }} aria-hidden />
               <span className="flex-1 truncate">{vessel.vessel}</span>
               <button
+                aria-label={`Symbol of ${vessel.vessel}`}
+                title="Change colour, shape, size and style"
+                onClick={() => onSymbol?.(vessel.vessel)}
+                className="rounded-md bg-white p-1 text-slate-600"
+              >
+                <Palette size={14} />
+              </button>
+              <button
                 aria-label={`Auto-Follow ${vessel.vessel}`}
                 aria-pressed={followed}
                 title="Auto-Follow Vessel"
@@ -45,11 +54,18 @@ export default function PlaybackHud({ clock, vessels, colors }: Props) {
               </button>
             </h3>
             {position ? (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-2">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
                 {rows.map(([label, value]) => (
                   <div key={label} className="contents">
                     <dt className="text-slate-500">{label}</dt>
                     <dd className="truncate text-right font-mono tabular-nums">{value}</dd>
+                  </div>
+                ))}
+                {/* The file's own columns: long text wraps, and a very long one scrolls. */}
+                {Object.entries(position.extra).map(([label, value]) => (
+                  <div key={`extra ${label}`} className="contents">
+                    <dt className="max-w-20 text-slate-500 wrap-anywhere">{label}</dt>
+                    <dd className="max-h-16 overflow-y-auto text-right wrap-anywhere whitespace-pre-wrap">{value || "N/A"}</dd>
                   </div>
                 ))}
               </dl>
