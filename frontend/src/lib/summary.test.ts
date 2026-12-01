@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RouteResult } from "./api";
-import { byDate, byVessel, legsCsv, routesCsv, totals, vesselAverages, vesselsCsv } from "./summary";
+import { byDate, byVessel, legsCsv, longEnough, routesCsv, totals, vesselAverages, vesselsCsv } from "./summary";
 
 const route = (vessel: string, actual: number, segmental: number, extra: Partial<RouteResult> = {}): RouteResult => ({
   unique_fk: `Route_${vessel}`, vessel, month: "2026-10", start_ts: 1790809200, end_ts: 1790971200, flags: [],
@@ -81,11 +81,39 @@ describe("daily averages", () => {
     ]);
   });
 
+  it("averages each day's deviation percentage, counting idle days as 0%", () => {
+    // 1 Oct: 12 on 10 = 20%. 2-3 Oct share 28 on 20 = 40% each. A segmental 0 day is not counted.
+    const own = [
+      span("A", "10-01T01:00", "10-01T02:00", 12, 10),
+      span("A", "10-02T01:00", "10-03T02:00", 28, 20),
+      span("A", "10-04T01:00", "10-04T02:00", 5, 0),
+      span("B", "10-01T01:00", "10-01T02:00", 11, 10),
+    ];
+    const days = { data_days: { a: ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"], b: ["2026-10-01"] } };
+    const route = vesselAverages(own, "route", days);
+    expect(route.rows[0].avgPct).toBeCloseTo(100 / 3);
+    expect(route.all.avgPct).toBeCloseTo((20 + 40 + 40 + 10) / 4);
+    expect(vesselAverages(own, "data", days).rows[0].avgPct).toBeCloseTo(100 / 4); // 5 Oct is 0%
+    expect(vesselAverages(own, "calendar", days).rows[0].avgPct).toBeCloseTo(100 / 30);
+    expect(vesselAverages(own.slice(2, 3), "route", days).all.avgPct).toBeNull();
+  });
+
+  it("adds up routes sharing a day before taking its percentage", () => {
+    const own = [span("A", "10-01T01:00", "10-01T02:00", 2, 1), span("A", "10-01T03:00", "10-01T04:00", 9, 9)];
+    expect(vesselAverages(own, "route", {}).all.avgPct).toBeCloseTo(10);
+  });
+
+  it("drops routes under the minimum distance for the route-days divisor only", () => {
+    expect(longEnough(trips, "route", 20).map((r) => r.actual_nm)).toEqual([40, 20]);
+    expect(longEnough(trips, "route", 0)).toHaveLength(3);
+    expect(longEnough(trips, "calendar", 20)).toHaveLength(3);
+  });
+
   it("writes the averages per vessel and overall to CSV", () => {
     const lines = vesselsCsv(vesselAverages(trips, "route", info), "route").split("\r\n");
     expect(lines[0]).toContain("VesselName,Day divisor,Routes,Days,");
     expect(lines[1]).toBe("A,Days with a route,2,3,60,45,15,20,15,5,33.33,33.33");
     expect(lines[2]).toBe("B,Days with a route,1,1,5,0,5,5,0,5,N/A,N/A");
-    expect(lines[3]).toBe("All vessels,Days with a route,3,4,65,45,20,16.25,11.25,5,44.44,33.33");
+    expect(lines[3]).toBe("All vessels,Days with a route,3,4,65,45,20,16.25,11.25,5,33.33,33.33");
   });
 });

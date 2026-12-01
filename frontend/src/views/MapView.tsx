@@ -114,6 +114,7 @@ interface Props {
   locations: Location[];
   focus: Focus[];
   onboarding: boolean;
+  allLabels: boolean; // polygon names at every zoom
   actions: PolygonActions | null; // right-click menu of a location; null outside unlocked Admin
   overlaps: Overlap[];
   drawing: DrawShape | null;
@@ -172,7 +173,7 @@ export default function MapView(props: Props) {
         <ResizeWatcher />
         {!playback && <CursorReadout />}
         {/* The location being edited is drawn by the editor instead. */}
-        <PolygonLayer locations={locations.filter((l) => l.id !== draft?.id)} overlaps={overlaps} onMenu={admin ? setMenu : undefined} />
+        <PolygonLayer locations={locations.filter((l) => l.id !== draft?.id)} overlaps={overlaps} onMenu={admin ? setMenu : undefined} allLabels={props.allLabels} />
         <CloseOnMove onMove={closeMenu} />
         <ShapeEditor drawing={props.drawing} draft={draft} onDrawn={props.onDrawn} onReshaped={props.onReshaped} />
         <FocusLocations locations={focus} />

@@ -6,13 +6,34 @@ import PolygonLayer from "./PolygonLayer";
 
 afterEach(cleanup);
 
+it("hides labels below zoom 11 unless told to show them always", () => {
+  const area = {
+    id: 1, name: "Port", loc_type: "Port", name_cal: "C", lat: 9, lon: 101, disabled: false,
+    geometry: { type: "Polygon" as const, coordinates: [[[101, 9], [101.1, 9], [101.1, 9.1], [101, 9]]] },
+  };
+  const map = (zoom: number, allLabels = false) =>
+    render(
+      <MapContainer center={[9, 101]} zoom={zoom}>
+        <PolygonLayer locations={[area]} overlaps={[]} allLabels={allLabels} />
+      </MapContainer>,
+    );
+  map(10);
+  expect(screen.queryByText("Port")).toBeNull();
+  cleanup();
+  map(10, true);
+  expect(screen.getByText("Port")).toBeTruthy();
+  cleanup();
+  map(11);
+  expect(screen.getByText("Port")).toBeTruthy();
+});
+
 it("labels every location with its name, as text", () => {
   const location = (id: number, name: string) => ({
     id, name, loc_type: "Port", name_cal: `C${id}`, lat: 9, lon: 101, disabled: false,
     geometry: { type: "Polygon" as const, coordinates: [[[101, 9], [101.1, 9], [101.1, 9.1], [101, 9]]] },
   });
   render(
-    <MapContainer center={[9, 101]} zoom={10}>
+    <MapContainer center={[9, 101]} zoom={11}>
       <PolygonLayer locations={[location(1, "Port Songkhla"), location(2, "<b>raw</b>")]} overlaps={[]} />
     </MapContainer>,
   );

@@ -2,7 +2,7 @@ import type { VesselSymbol } from "./api";
 
 // All bows point north. The ship is seen from above.
 export const SHAPES: Record<VesselSymbol["shape"], string> = {
-  ship: "M12 1 19 10v12H5V10Z",
+  ship: "M12 1 16 8v15H8V8Z",
   arrow: "M12 1 21 22 12 17 3 22Z",
   triangle: "M12 2 22 21H2Z",
   circle: "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z",

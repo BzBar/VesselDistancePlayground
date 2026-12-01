@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useToast } from "../components/Toasts";
-import { calculate, fetchResultLine, fetchResults, type Results, type Route, type TimeWindow } from "./api";
+import { calculate, fetchResultLines, fetchResults, SERVER_DOWN, type Results, type Route, type TimeWindow } from "./api";
 
 export const MODES = ["Month", "Port-Port", "LQ-LQ", "Day", "Custom"] as const;
 export type Mode = (typeof MODES)[number];
@@ -38,21 +38,26 @@ export function useResults(changes: unknown) {
   return { results, calculating, run };
 }
 
-/** Map lines for the routes ticked in the filter panel. */
-export function useRouteLines(selected: Set<string>, zoom: number, results: Results | null): Route[] {
+/** Map lines of every calculated route, while the results are current. */
+export function useRouteLines(zoom: number, results: Results | null): Route[] {
   const [lines, setLines] = useState<Route[]>([]);
+  const toast = useToast();
 
   useEffect(() => {
+    if (!results || results.stale) return setLines([]);
     let stale = false;
-    const known = new Set(results?.routes.map((r) => r.unique_fk));
-    Promise.all([...selected].filter((fk) => known.has(fk)).map((fk) => fetchResultLine(fk, zoom))).then(
+    fetchResultLines(zoom).then(
       (next) => !stale && setLines(next),
-      () => !stale && setLines([]),
+      () => {
+        if (stale) return;
+        setLines([]);
+        toast("error", SERVER_DOWN);
+      },
     );
     return () => {
       stale = true;
     };
-  }, [selected, zoom, results]);
+  }, [zoom, results, toast]);
 
   return lines;
 }

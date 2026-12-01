@@ -258,8 +258,7 @@ export interface Results {
 }
 
 export const fetchResults = () => getJson<Results | null>("/api/results");
-export const fetchResultLine = (uniqueFk: string, zoom: number) =>
-  getJson<Route>(`/api/results/line?${new URLSearchParams({ unique_fk: uniqueFk, zoom: String(zoom) })}`);
+export const fetchResultLines = (zoom: number) => getJson<Route[]>(`/api/results/lines?zoom=${zoom}`);
 
 export async function calculate(mode: string, window?: Partial<TimeWindow>): Promise<Results> {
   const response = await sendJson("/api/calculate", "POST", { mode, ...window });

@@ -57,10 +57,14 @@ const monthDays = (month: string) => {
   return Array.from({ length }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
 };
 
-/** The divisor for one vessel's routes, or null when the results carry no data dates. */
-function dayCount(routes: RouteResult[], divisor: Divisor, { data_days, params }: DayInfo): number | null {
+/** Routes under the minimum actual distance are left out, for the route-days divisor only. */
+export const longEnough = (routes: RouteResult[], divisor: Divisor, minNm: number) =>
+  divisor === "route" && minNm > 0 ? routes.filter((r) => r.actual_nm >= minNm) : routes;
+
+/** The dates in one vessel's divisor, or null when the results carry no data dates. */
+function divisorDays(routes: RouteResult[], divisor: Divisor, { data_days, params }: DayInfo): string[] | null {
   const covered = new Set(routes.flatMap(routeDays));
-  if (divisor === "route") return covered.size;
+  if (divisor === "route") return [...covered];
   const months = new Set([...covered].map((day) => day.slice(0, 7)));
   let days: string[];
   if (divisor === "data") {
@@ -70,10 +74,27 @@ function dayCount(routes: RouteResult[], divisor: Divisor, { data_days, params }
   } else {
     days = [...months].flatMap(monthDays);
   }
-  return days.filter((day) => (!params?.from_date || day >= params.from_date) && (!params?.to_date || day <= params.to_date)).length;
+  return days.filter((day) => (!params?.from_date || day >= params.from_date) && (!params?.to_date || day <= params.to_date));
 }
 
-function withAverages(sum: Totals, days: number | null) {
+/** One vessel's deviation percentage of each counted day. A route's distances are
+    shared equally by the days it covers; a divisor day without a route is 0%. */
+function dailyPercents(routes: RouteResult[], days: string[]): number[] {
+  const sums = new Map<string, { actual: number; segmental: number } | null>(days.map((day) => [day, null]));
+  routes.forEach((r) => {
+    const covered = routeDays(r);
+    covered.forEach((day) => {
+      const sum = sums.get(day) ?? { actual: 0, segmental: 0 };
+      sum.actual += r.actual_nm / covered.length;
+      sum.segmental += r.segmental_nm / covered.length;
+      sums.set(day, sum);
+    });
+  });
+  // A day with routes but no segmental distance has no percentage.
+  return [...sums.values()].flatMap((sum) => (!sum ? [0] : sum.segmental > 1e-9 ? [((sum.actual - sum.segmental) / sum.segmental) * 100] : []));
+}
+
+function withAverages(sum: Totals, days: number | null, percents: number[]) {
   const avgActual = days ? sum.actual / days : null;
   const avgSegmental = days ? sum.segmental / days : null;
   return {
@@ -82,15 +103,21 @@ function withAverages(sum: Totals, days: number | null) {
     avgActual,
     avgSegmental,
     avgDeviation: days ? avgActual! - avgSegmental! : null,
-    avgPct: days && sum.segmental > 1e-9 ? ((avgActual! - avgSegmental!) / avgSegmental!) * 100 : null,
+    avgPct: days && percents.length ? percents.reduce((a, b) => a + b, 0) / percents.length : null,
   };
 }
 
 /** Per-day averages per vessel, and overall per vessel-day. */
 export function vesselAverages(routes: RouteResult[], divisor: Divisor, info: DayInfo) {
-  const rows = groupByVessel(routes).map((list) => ({ name: list[0].vessel, ...withAverages(totals(list), dayCount(list, divisor, info)) }));
+  const percents: number[] = [];
+  const rows = groupByVessel(routes).map((list) => {
+    const days = divisorDays(list, divisor, info);
+    const own = days ? dailyPercents(list, days) : [];
+    own.forEach((p) => percents.push(p));
+    return { name: list[0].vessel, ...withAverages(totals(list), days?.length ?? null, own) };
+  });
   const days = rows.some((r) => r.days === null) || (divisor === "data" && !info.data_days) ? null : rows.reduce((n, r) => n + r.days!, 0);
-  return { rows, all: withAverages(totals(routes), days) };
+  return { rows, all: withAverages(totals(routes), days, percents) };
 }
 export type Averages = ReturnType<typeof vesselAverages>;
 
