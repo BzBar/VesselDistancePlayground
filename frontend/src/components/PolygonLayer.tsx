@@ -1,6 +1,6 @@
 import L from "leaflet";
-import { memo } from "react";
-import { Marker, Polygon, Tooltip } from "react-leaflet";
+import { memo, useState } from "react";
+import { Marker, Polygon, Tooltip, useMap, useMapEvents } from "react-leaflet";
 
 import type { Location, Overlap } from "../lib/api";
 import { toLatLngs } from "../lib/geometry";
@@ -12,14 +12,20 @@ export type OpenMenu = (menu: { location: Location; x: number; y: number }) => v
 
 // An invisible anchor: the label is its permanent tooltip, so the name is rendered as text.
 const ANCHOR = L.divIcon({ className: "", iconSize: [0, 0] });
+// About 1:250,000. Further out the labels cover each other.
+const LABEL_ZOOM = 11;
 
 interface Props {
   locations: Location[];
   overlaps: Overlap[];
   onMenu?: OpenMenu; // right-click; without it the browser's own menu appears
+  allLabels?: boolean; // label at every zoom
 }
 
-function PolygonLayer({ locations, overlaps, onMenu }: Props) {
+function PolygonLayer({ locations, overlaps, onMenu, allLabels }: Props) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(() => map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
   return (
     <>
       {locations.map((location) => (
@@ -44,7 +50,7 @@ function PolygonLayer({ locations, overlaps, onMenu }: Props) {
           </Tooltip>
         </Polygon>
       ))}
-      {locations.map((location) => (
+      {(allLabels || zoom >= LABEL_ZOOM) && locations.map((location) => (
         <Marker
           key={location.id}
           position={[location.lat, location.lon]}

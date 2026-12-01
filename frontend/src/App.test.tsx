@@ -9,8 +9,8 @@ import type { PlaybackProps } from "./views/MapView";
 vi.mock("./views/MapView", async () => {
   const { default: Dock } = await import("./components/PlaybackDock");
   return {
-    default: ({ playback, focus, locations }: { playback: PlaybackProps | null; focus: unknown[]; locations: { geometry: unknown }[] }) => (
-      <div>map<output data-testid="focus">{JSON.stringify(focus)}</output><output data-testid="shapes">{JSON.stringify(locations.map((l) => l.geometry))}</output>{playback && <Dock clock={playback.clock} range={playback.range} onClose={playback.onClose} />}</div>
+    default: ({ playback, focus, locations, shown }: { playback: PlaybackProps | null; focus: unknown[]; locations: { geometry: unknown }[]; shown: { id?: number; unique_fk?: string }[] }) => (
+      <div>map<output data-testid="shown">{shown.map((r) => r.unique_fk ?? r.id).join()}</output><output data-testid="focus">{JSON.stringify(focus)}</output><output data-testid="shapes">{JSON.stringify(locations.map((l) => l.geometry))}</output>{playback && <Dock clock={playback.clock} range={playback.range} onClose={playback.onClose} />}</div>
     ),
   };
 });
@@ -80,7 +80,7 @@ function healthy(url: string, init?: RequestInit) {
     return Promise.resolve(new Response(null, { status: 204 }));
   }
   if (url === "/api/datasets") return reply(imported ? [dataset] : []);
-  if (url.startsWith("/api/routes")) return reply([]);
+  if (url.startsWith("/api/routes")) return reply(imported ? [{ id: 1, vessel: "MV A", month: "2026-10", lines: [], start: null, end: null }] : []);
   if (url === "/api/locations") return reply(shapesImported ? [{ ...location, disabled }] : []);
   if (url === "/api/locations/1/disabled") {
     disabled = JSON.parse(init!.body as string).disabled;
@@ -94,7 +94,7 @@ function healthy(url: string, init?: RequestInit) {
     results = { ...calculated, mode, params };
     return reply(results);
   }
-  if (url.startsWith("/api/results/line")) return reply({ unique_fk: "Route_MV A_2026_10", vessel: "MV A", lines: [], start: null, end: null });
+  if (url.startsWith("/api/results/lines")) return reply(((results as typeof calculated | null)?.routes ?? []).map(({ unique_fk, vessel }) => ({ unique_fk, vessel, lines: [], start: null, end: null })));
   if (url === "/api/datasets/1/spatial") {
     return reply({ points: 91, inside: 15, visits: [{ name_cal: "PORT_SKL", loc_type: "Port", points: 4, start_ts: 1790809200, end_ts: 1790809200 }] });
   }
@@ -220,11 +220,27 @@ describe("app shell", () => {
     expect(screen.getByRole("complementary", { name: "Workflow" })).toBeTruthy();
   });
 
-  it("keeps playback disabled until data exists", () => {
+  it("greys out playback without data and says why when clicked", () => {
     renderApp();
     const button = screen.getByRole<HTMLButtonElement>("button", { name: /Playback Mode/ });
-    expect(button.disabled).toBe(true);
-    expect(button.parentElement?.title).toBe("Import telemetry data to enable playback");
+    expect([button.disabled, button.getAttribute("aria-disabled")]).toEqual([false, "true"]);
+    fireEvent.click(button);
+    expect(screen.getByRole("button", { name: "Dismiss notification" }).parentElement?.textContent).toBe("Import telemetry data to enable playback");
+    expect(screen.queryByRole("region", { name: "Playback" })).toBeNull();
+  });
+
+  it("says when no vessel is selected or the dates hold no data", async () => {
+    imported = true;
+    renderApp();
+    const vessel = await screen.findByRole("checkbox", { name: "MV A" });
+    const button = screen.getByRole("button", { name: /Playback Mode/ });
+    fireEvent.click(vessel);
+    fireEvent.click(button);
+    expect(screen.getByText("Select a vessel to enable playback", { selector: "span" })).toBeTruthy();
+    fireEvent.click(vessel);
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2027-01-01" } });
+    fireEvent.click(button);
+    expect(screen.getByText("No data in the selected date range", { selector: "span" })).toBeTruthy();
   });
 
   it("asks before overwriting and keeps data when cancelled", async () => {
@@ -520,10 +536,64 @@ describe("app shell", () => {
     expect(filters.queryByRole("checkbox", { name: "R100" })).toBeNull();
     fireEvent.click(filters.getByRole("button", { name: "Show all 101 routes" }));
     fireEvent.click(filters.getByRole("checkbox", { name: "R100" }));
-    expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("1");
-    // A ticked route stays listed when the list is shortened again.
+    expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("100"); // 101 ticked, one removed
+
+    // All covers the routes that are not listed too.
     fireEvent.click(filters.getByRole("button", { name: "Show first 100 routes" }));
-    expect(filters.getByRole("checkbox", { name: "R100" })).toBeTruthy();
+    const all = filters.getByRole<HTMLInputElement>("checkbox", { name: "All" });
+    expect(all.checked).toBe(false);
+    fireEvent.click(all);
+    expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("101");
+    fireEvent.click(all);
+    expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("0");
+
+    // Only ticked vessels list routes, and ticking a vessel ticks all of its routes.
+    const vessel = filters.getByRole("checkbox", { name: "MV A" });
+    fireEvent.click(vessel);
+    expect(filters.queryByRole("checkbox", { name: "R0" })).toBeNull();
+    fireEvent.click(vessel);
+    expect(filters.getByRole<HTMLInputElement>("checkbox", { name: "R0" }).checked).toBe(true);
+    expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("101");
+  });
+
+  it("maps the ticked routes while results are current, else the imported tracks", async () => {
+    imported = true;
+    results = { ...calculated, mode: "Month" };
+    renderApp();
+    const shown = () => screen.getByTestId("shown").textContent;
+    await vi.waitFor(() => expect(shown()).toBe("Route_MV A_2026_10"));
+    const route = screen.getByRole<HTMLInputElement>("checkbox", { name: "Route_MV A_2026_10" });
+    expect(route.checked).toBe(true);
+    fireEvent.click(route);
+    expect(shown()).toBe("");
+
+    cleanup();
+    results = { ...calculated, mode: "Month", stale: true };
+    renderApp();
+    await screen.findByRole("checkbox", { name: "Route_MV A_2026_10" });
+    await vi.waitFor(() => expect(shown()).toBe("1"));
+  });
+
+  it("leaves short routes out of the Summary and keeps the minimum across tabs", async () => {
+    results = { ...calculated, mode: "Month" };
+    renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Summary" }));
+    const field = await screen.findByLabelText("Minimum route distance (Nm)");
+    expect((field as HTMLInputElement).value).toBe("0");
+    fireEvent.change(field, { target: { value: "13" } });
+    expect(screen.getByText("1 route(s) under 13 Nm left out.")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Total actual" }).textContent).toContain("0.00");
+    expect(screen.getByRole("group", { name: "Days" }).textContent).toContain("0");
+    expect(screen.getByText("No routes to show.")).toBeTruthy();
+    expect(screen.getByText("Routes CSV").closest("a")!.getAttribute("href")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Map" }));
+    expect(screen.getByTestId("shown").textContent).toBe("Route_MV A_2026_10"); // the map is not affected
+    fireEvent.click(screen.getByRole("tab", { name: "Summary" }));
+    expect(screen.getByLabelText<HTMLInputElement>("Minimum route distance (Nm)").value).toBe("13");
+    fireEvent.change(screen.getByLabelText("Per day divisor"), { target: { value: "calendar" } });
+    expect(screen.queryByLabelText("Minimum route distance (Nm)")).toBeNull();
+    expect(screen.getByRole("group", { name: "Total actual" }).textContent).toContain("12.0");
   });
 
   it("blocks calculation while locations overlap", async () => {
@@ -610,8 +680,8 @@ describe("app shell", () => {
     expect(table.textContent).not.toContain("-0.000");
 
     fireEvent.click(screen.getByRole("tab", { name: "Map" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Route_MV A_2026_10" }));
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/results/line?unique_fk=")));
+    await vi.waitFor(() => expect(screen.getByTestId("shown").textContent).toBe("Route_MV A_2026_10"));
+    expect(fetch).toHaveBeenCalledWith("/api/results/lines?zoom=6");
   });
 
   it("shows KPIs for the filtered routes and offers recalculation when stale", async () => {
@@ -657,7 +727,7 @@ describe("app shell", () => {
     imported = true;
     renderApp();
     const button = screen.getByRole<HTMLButtonElement>("button", { name: /Playback Mode/ });
-    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    await vi.waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
     fireEvent.click(button);
 
     const dock = within(screen.getByRole("region", { name: "Playback" }));
@@ -689,6 +759,6 @@ describe("app shell", () => {
     // Hiding every vessel leaves nothing to play.
     fireEvent.click(screen.getByRole("checkbox", { name: "MV A" }));
     expect(screen.queryByRole("region", { name: "Playback" })).toBeNull();
-    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
   });
 });

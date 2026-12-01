@@ -5,7 +5,7 @@ import DistanceChart from "../components/DistanceChart";
 import type { Distances, Results, RouteResult } from "../lib/api";
 import { fixed } from "../lib/format";
 import { formatTime } from "../lib/health";
-import { byDate, DIVISORS, legsCsv, routesCsv, totals, vesselAverages, vesselsCsv, type Divisor } from "../lib/summary";
+import { byDate, DIVISORS, legsCsv, longEnough, routesCsv, totals, vesselAverages, vesselsCsv, type Divisor } from "../lib/summary";
 import Placeholder from "./Placeholder";
 
 const FLAGS: Record<string, string> = { signal_gap: "Signal gap > 2 h", single_visit: "Single visit" };
@@ -104,13 +104,18 @@ interface Props {
   filters?: ReactNode;
   divisor: Divisor;
   onDivisor: (divisor: Divisor) => void;
+  minRouteNm: string; // used with the route-days divisor
+  onMinRouteNm: (value: string) => void;
   calculating: boolean;
   onRecalculate: () => void;
 }
 
-export default function SummaryView({ results, routes, filters, divisor, onDivisor, calculating, onRecalculate }: Props) {
+export default function SummaryView({ results, routes: filtered, filters, divisor, onDivisor, minRouteNm, onMinRouteNm, calculating, onRecalculate }: Props) {
   const [allRows, setAllRows] = useState(false);
   // Memoised: the charts are not rebuilt, nor thousands of CSV rows rewritten, on unrelated renders.
+  // Everything below, charts and CSV included, sees only these.
+  const routes = longEnough(filtered, divisor, Number(minRouteNm));
+  const dropped = filtered.length - routes.length;
   const key = routes.map((r) => r.unique_fk).join();
   const perRoute = useMemo(() => routes.slice(0, CHART_ROUTES).map((r) => ({ name: r.unique_fk, actual: r.actual_nm, segmental: r.segmental_nm })), [results, key]);
   const averages = useMemo(() => vesselAverages(routes, divisor, results ?? {}), [results, key, divisor]);
@@ -125,7 +130,7 @@ export default function SummaryView({ results, routes, filters, divisor, onDivis
 
   return (
     <div className="absolute inset-0 flex bg-panel text-sm">
-      {filters && <aside aria-label="Result filters" className="w-64 shrink-0 overflow-y-auto border-r border-slate-200 p-3">{filters}</aside>}
+      {filters && <aside aria-label="Result filters" className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-slate-200 p-3">{filters}</aside>}
       <div className="min-w-0 flex-1 overflow-auto">
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-3">
           <div className="mr-auto">
@@ -175,6 +180,19 @@ export default function SummaryView({ results, routes, filters, divisor, onDivis
           <section aria-label="Daily averages" className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className={HEADING}>Daily averages, per vessel-day</h3>
+              {divisor === "route" && (
+                <label className="ml-auto flex items-center gap-2 text-xs text-slate-600">
+                  Minimum route distance (Nm)
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={minRouteNm}
+                    onChange={(e) => onMinRouteNm(e.target.value)}
+                    className="w-20 rounded-md border border-slate-300 bg-white px-2 py-1"
+                  />
+                </label>
+              )}
               <label className="flex items-center gap-2 text-xs text-slate-600">
                 Per day divisor
                 <select value={divisor} onChange={(e) => onDivisor(e.target.value as Divisor)} className="rounded-md border border-slate-300 bg-white px-2 py-1">
@@ -184,6 +202,7 @@ export default function SummaryView({ results, routes, filters, divisor, onDivis
                 </select>
               </label>
             </div>
+            {dropped > 0 && <p className="text-xs text-amber-700">{dropped.toLocaleString("en-US")} route(s) under {minRouteNm} Nm left out.</p>}
             {divisor === "data" && !results.data_days && <p className="text-xs text-amber-700">These results have no data dates. Calculate again to use this divisor.</p>}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
               <Card label="Days" value={all.days === null ? "N/A" : all.days.toLocaleString("en-US")} />

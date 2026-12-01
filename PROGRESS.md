@@ -2,7 +2,20 @@
 
 อ่าน `tickets/00-decisions.md` และ `tickets/00-mockup-expected.md` ก่อนเริ่มงาน
 
-**Next:** เจ้าของโปรเจกต์ pull แล้ว build/ทดสอบ ticket 15-23 บน Windows (ลองบน macOS แล้ว ยอมรับ 2026-12-01; commit และ push ตามคำสั่ง)
+**Next:** เจ้าของโปรเจกต์ pull แล้ว build/ทดสอบ ticket 15-24 บน Windows และลอง ticket 24 ใน browser
+
+## Feedback รอบ 2 (2026-12-01)
+- [x] 24 feedback รอบ 2: ป้าย polygon, ความหนาเส้น, รูปเรือ, เลือกเรือ/route, แผนที่แสดงช่วง route, ปุ่ม Playback, ระยะ route ขั้นต่ำ, % รายวัน (`tickets/24-feedback-round-2.md`; แก้ `backend/app/{db,main}.py`, `frontend/src/{App.tsx,components,views,lib}`) commit และ push ตามคำสั่ง 2026-12-01
+- ตรวจ: `python3 run.py test` pytest 253, vitest 72 ผ่าน (หลังเพิ่ม test ของ RouteLayer: vitest 74); `npm run build` ผ่าน; audit ผ่าน ไม่มีข้อ high/medium
+- `GET /api/results/line` ถูกแทนด้วย `/api/results/lines`; Port/LQ ไม่ต้องแก้ logic
+- ข้อ low ที่ยังเปิด (ไม่แก้):
+  1. ตัวหาร data: route ข้ามวันที่ไม่มีข้อมูล นับวันนั้นใน % แต่ไม่นับใน Days
+  2. ตัวหาร data/calendar: route ที่ถูกเอาติ๊กออกหรือถูก filter วันที่ตัด ทำให้วันนั้นนับเป็น 0%
+  3. หน้า Summary จอเตี้ย (ราวต่ำกว่า 500px) รายการเรืออาจหดจนเกือบหาย
+  4. แผนที่ว่างระหว่างโหลดเส้น หรือเมื่อโหลดไม่สำเร็จ
+  5. ชื่อเรือต่างกันแค่ตัวพิมพ์ใหญ่เล็ก: trip ข้ามเดือนตาม checkbox ของชื่อแรกเท่านั้น
+  6. `/api/results/lines` อ่านจุดใหม่ทุกครั้งที่ zoom เปลี่ยน ยังไม่ได้วัดกับ 2 ล้านจุด
+
 
 ## สถานะล่าสุด (checkpoint 2026-11-29)
 - ticket 01-13 เสร็จ, ticket 14 โค้ดเสร็จแต่ยังรอทดสอบบน Windows, ปรับ Playback ตามคำขอหลัง ticket 13 แล้ว (เจ้าของโปรเจกต์ลองแล้วและยอมรับ)

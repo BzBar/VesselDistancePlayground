@@ -1,5 +1,6 @@
 import pytest
 
+from app import db
 from app.calculate import Track, month_routes
 from app.geo import distance_nm
 from test_locations import mockup_files, post, unlocked
@@ -104,9 +105,30 @@ def test_mockup_month_matches_the_expected_values(tmp_path):
     assert sum(l["actual_nm"] for l in route["legs"]) == pytest.approx(route["actual_nm"])
     assert (result["stale"], result["warn_pct"], result["alert_pct"]) == (False, 10, 25)
 
-    line = client.get("/api/results/line", params={"unique_fk": route["unique_fk"]}).json()
-    assert (line["start"], line["end"]) == ([7.21, 100.58], [7.21, 100.58])
-    assert client.get("/api/results/line", params={"unique_fk": "nope"}).status_code == 404
+    (line,) = client.get("/api/results/lines").json()
+    assert (line["unique_fk"], line["start"], line["end"]) == (route["unique_fk"], [7.21, 100.58], [7.21, 100.58])
+
+
+def test_route_lines_cover_every_route_across_months_and_follow_the_spike_toggle(tmp_path, monkeypatch):
+    client = unlocked(tmp_path)
+    assert client.get("/api/results/lines").json() == []  # nothing calculated
+    for name, west in [("P1", 99.9), ("P2", 100.9)]:
+        client.post("/api/locations", json=body(name, square(west, 6.9, 0.2)))
+    upload(client, csv_bytes(row("2026-10-31 22:00", "7", "100"), row("2026-10-31 23:00", "7.5", "100.5", speed="60")))
+    upload(client, csv_bytes(row("2026-11-01 00:00", "7", "101"), row("2026-11-01 01:00", "7", "100.5"), row("2026-11-01 02:00", "7", "100")))
+    calculate(client, "Port-Port")
+
+    reads = []
+    read = db.vessel_track
+    monkeypatch.setattr(db, "vessel_track", lambda path, vessel: reads.append(vessel) or read(path, vessel))
+    out, back = client.get("/api/results/lines", params={"zoom": 14}).json()
+
+    assert reads == ["MV A"]  # once for both routes
+    assert out["lines"] == [[[7, 100], [7, 101]]]
+    assert (back["start"], back["end"], back["vessel"]) == ([7, 101], [7, 100], "MV A")
+
+    client.put("/api/settings", json={"exclude_spikes": False})
+    assert client.get("/api/results/lines").json()[0]["lines"] == [[[7, 100], [7.5, 100.5], [7, 101]]]
 
 
 def test_spike_toggle_changes_the_result_and_marks_it_stale(tmp_path):

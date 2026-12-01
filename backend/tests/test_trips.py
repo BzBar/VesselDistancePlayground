@@ -8,7 +8,7 @@ from app.telemetry import LOCAL
 from test_calculate import calculate, location, prepared
 
 # Locations one degree apart on latitude 7; None is open sea.
-NAMES = ["Port1", "A", "B", "C", "D", "Port2", "E", "F", "LQ1", "LQ2"]
+NAMES = ["Port1", "A", "B", "C", "D", "Port2", "E", "F", "LQ1", "LQ2", "H", "J", "K"]
 LOCATIONS = [
     location(name, 100.0 + i, "port" if name.startswith("Port") else "LQ" if name.startswith("LQ") else "Platform")
     for i, name in enumerate(NAMES)
@@ -40,6 +40,17 @@ def test_specification_example_splits_into_two_trips():
     assert paths(routes) == [sequence[:9], sequence[8:]]
     assert [r["unique_fk"] for r in routes] == ["Route_MV A_2026_10_Port_1", "Route_MV A_2026_10_Port_2"]
     assert routes[0]["end_ts"] == routes[1]["start_ts"]  # shared cut: nothing lost or counted twice
+
+
+@pytest.mark.parametrize("mode, sequence, trip", [
+    ("Port-Port", "A B C Port1 D E F E D H Port1 J K", "Port1 D E F E D H Port1"),
+    ("LQ-LQ", "C LQ1 D E F E D LQ1 H J", "LQ1 D E F E D LQ1"),
+])
+def test_only_the_span_between_boundary_visits_is_a_route(mode, sequence, trip):
+    routes, warnings = run(mode, track(sequence.split()))
+
+    assert warnings == []
+    assert paths(routes) == [trip.split()]
 
 
 def test_round_trip_to_the_same_port():

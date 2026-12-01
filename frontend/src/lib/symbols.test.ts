@@ -4,9 +4,9 @@ import { vesselColors } from "./colors";
 import { symbolOf, symbolSvg } from "./symbols";
 
 describe("vessel symbols", () => {
-  it("draws the same ship as before by default", () => {
+  it("draws a slender ship by default, 8 of 24 units wide", () => {
     expect(symbolSvg("#0284c7", symbolOf([], "A"))).toBe(
-      '<svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 1 19 10v12H5V10Z" fill="#0284c7" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+      '<svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 1 16 8v15H8V8Z" fill="#0284c7" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>',
     );
   });
 

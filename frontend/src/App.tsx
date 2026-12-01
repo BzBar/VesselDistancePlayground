@@ -47,12 +47,14 @@ export default function App() {
   // A new value whenever polygons, data or settings have been reloaded.
   const spatialInputs = useMemo(() => ({}), [spatial.locations, telemetry.datasets]);
   const { results, calculating, run } = useResults(spatialInputs);
-  const routeLines = useRouteLines(filters.routes, telemetry.zoom, results);
+  const routeLines = useRouteLines(telemetry.zoom, results);
   const shownRoutes = visibleRoutes(results?.routes ?? [], filters);
-  // With routes ticked the map shows just those routes; otherwise the whole imported tracks.
+  // With current results the map shows the ticked routes; otherwise the whole imported tracks.
+  const current = results !== null && !results.stale;
   const picked = new Set(shownRoutes.map((r) => r.unique_fk));
   const [mode, setMode] = useState<Mode>("Month");
   const [divisor, setDivisor] = useState<Divisor>("route"); // kept across tab changes
+  const [minRouteNm, setMinRouteNm] = useState("0"); // as typed
   const [timeWindow, setTimeWindow] = useState<TimeWindow>({ from_date: null, to_date: null, start_time: "08:00", end_time: "20:00" });
   const blocked = !telemetry.datasets.length
     ? "Import telemetry data to calculate distances"
@@ -75,7 +77,16 @@ export default function App() {
   const vesselList = [...new Set(visible.map((d) => d.vessel))].join("\n");
   const vesselDays = usePlayback(playbackOpen ? day : "", vesselList, spatialInputs);
 
+  const noPlay = visible.length
+    ? ""
+    : !telemetry.datasets.length
+      ? "Import telemetry data to enable playback"
+      : telemetry.datasets.every((d) => filters.hidden.has(d.vessel))
+        ? "Select a vessel to enable playback"
+        : "No data in the selected date range";
+
   function togglePlayback() {
+    if (noPlay) return toast("warning", noPlay);
     if (playbackOpen) return setPlaybackWanted(false);
     const start = Math.min(...visible.map((d) => d.start_ts));
     // Start where the data starts, not at midnight.
@@ -85,7 +96,7 @@ export default function App() {
 
   async function calculateNow(wanted: Mode = mode, params: Partial<TimeWindow> | undefined = wanted === "Custom" ? timeWindow : undefined) {
     if (!(await run(wanted, params))) return;
-    setFilters((current) => ({ ...current, routes: new Set() })); // old route names may be gone
+    setFilters((current) => ({ ...current, unticked: new Set() })); // every new route starts ticked
     setTab("Summary");
   }
   const vesselNames = telemetry.datasets.map((d) => d.vessel);
@@ -129,9 +140,9 @@ export default function App() {
     };
   }, []);
 
-  const filterPanel =
+  const filterPanel = (fill?: boolean) =>
     telemetry.datasets.length > 0 ? (
-      <FilterPanel colors={colors} symbols={symbols} onSymbol={setSymbolFor} filters={filters} onChange={setFilters} routeNames={results?.routes.map((r) => r.unique_fk) ?? []} />
+      <FilterPanel fill={fill} colors={colors} symbols={symbols} onSymbol={setSymbolFor} filters={filters} onChange={setFilters} routes={results?.routes ?? []} />
     ) : undefined;
 
   return (
@@ -184,11 +195,11 @@ export default function App() {
             blocked={blocked}
             calculating={calculating}
             onCalculate={() => calculateNow()}
-            canPlay={visible.length > 0}
+            noPlay={noPlay}
             playing={playbackOpen}
             onPlayback={togglePlayback}
             >
-              {filterPanel}
+              {filterPanel()}
             </LeftPanel>
           )}
           <MapView
@@ -205,10 +216,11 @@ export default function App() {
             onDrawn={spatial.drawn}
             onReshaped={spatial.reshaped}
             onboarding={tab === "Map"}
+            allLabels={tab === "Admin"}
             actions={admin && !preview ? spatial : null} // no editing a previewed shape
             routes={telemetry.routes}
             shown={
-              filters.routes.size
+              current
                 ? routeLines.filter((l) => picked.has(l.unique_fk!))
                 : telemetry.routes.filter((r) => visibleIds(telemetry.datasets, filters).has(r.id!))
             }
@@ -248,9 +260,11 @@ export default function App() {
           <SummaryView
             results={results}
             routes={shownRoutes}
-            filters={filterPanel}
+            filters={filterPanel(true)}
             divisor={divisor}
             onDivisor={setDivisor}
+            minRouteNm={minRouteNm}
+            onMinRouteNm={setMinRouteNm}
             calculating={calculating}
             onRecalculate={() => calculateNow(results!.mode as Mode, results!.params)}
           />

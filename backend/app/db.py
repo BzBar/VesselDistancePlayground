@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from bisect import bisect_left, bisect_right
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -216,20 +217,24 @@ def _simplify(coords: list, zoom: int):
     return shapely.simplify(line, 360 / (256 * 2**zoom), preserve_topology=False)
 
 
-def route_line(path: Path, route: dict, zoom: int) -> dict:
-    """A calculated route, which may span two datasets (cross-month trip)."""
+def route_lines(path: Path, routes: list[dict], zoom: int) -> list[dict]:
+    """Calculated routes for the map. A route may span two datasets (cross-month trip)."""
     zoom = min(max(zoom, 0), MAX_DETAIL_ZOOM)
-    with connect(path) as connection:
-        keep = "AND p.spike = 0" if exclude_spikes(connection) else ""
-        coords = connection.execute(
-            f"SELECT p.lat, p.lon FROM datasets d JOIN points p ON p.dataset_id = d.id"
-            f" WHERE d.vessel = ? AND p.ts BETWEEN ? AND ? {keep} ORDER BY p.ts",
-            (route["vessel"], route["start_ts"], route["end_ts"]),
-        ).fetchall()
-    line = {"unique_fk": route["unique_fk"], "vessel": route["vessel"], "lines": [], "start": None, "end": None}
-    if coords:
-        line.update(lines=_parts(_simplify(coords, zoom), None), start=coords[0], end=coords[-1])
-    return line
+    # Day mode gives thousands of routes, so each vessel is read once.
+    # shortcut: read again on every zoom change, cache by revision if that gets slow.
+    tracks = {}
+    for vessel in {r["vessel"] for r in routes}:
+        ts, lats, lons, _ = vessel_track(path, vessel)
+        tracks[vessel] = ts, list(zip(lats, lons))
+    result = []
+    for route in routes:
+        ts, positions = tracks[route["vessel"]]
+        coords = positions[bisect_left(ts, route["start_ts"]):bisect_right(ts, route["end_ts"])]
+        line = {"unique_fk": route["unique_fk"], "vessel": route["vessel"], "lines": [], "start": None, "end": None}
+        if coords:
+            line.update(lines=_parts(_simplify(coords, zoom), None), start=coords[0], end=coords[-1])
+        result.append(line)
+    return result
 
 
 def _parts(geometry, bbox: Bbox | None) -> list:

@@ -348,14 +348,11 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     def results() -> dict | None:
         return with_thresholds(db.load_results(db_path))
 
-    @app.get("/api/results/line")
-    def result_line(unique_fk: str, zoom: int = db.MAX_DETAIL_ZOOM) -> dict:
-        """The positions of one calculated route, for the map."""
+    @app.get("/api/results/lines")
+    def result_lines(zoom: int = db.MAX_DETAIL_ZOOM) -> list[dict]:
+        """The positions of every calculated route, for the map."""
         found = db.load_results(db_path)
-        route = next((r for r in found["routes"] if r["unique_fk"] == unique_fk), None) if found else None
-        if route is None:
-            raise HTTPException(404, "This route is not in the last calculation.")
-        return db.route_line(db_path, route, zoom)
+        return db.route_lines(db_path, found["routes"], zoom) if found else []
 
     # vessel -> (revision, timestamps, tags). The revision moves on imports, polygon edits, disable and the spike toggle.
     zone_cache: dict[str, tuple[int, np.ndarray, np.ndarray]] = {}

@@ -4,10 +4,10 @@ export interface Filters {
   hidden: Set<string>; // vessel names; new vessels start visible
   from: string; // YYYY-MM-DD or empty
   to: string;
-  routes: Set<string>; // ticked unique_fk values; none ticked means all
+  unticked: Set<string>; // unique_fk values left out; new routes start ticked
 }
 
-export const NO_FILTERS: Filters = { hidden: new Set(), from: "", to: "", routes: new Set() };
+export const NO_FILTERS: Filters = { hidden: new Set(), from: "", to: "", unticked: new Set() };
 
 const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" });
 
@@ -23,4 +23,4 @@ export const visibleIds = (datasets: Dataset[], filters: Filters): Set<number> =
   new Set(datasets.filter((d) => matches(d, filters)).map((d) => d.id));
 
 export const visibleRoutes = (routes: RouteResult[], filters: Filters): RouteResult[] =>
-  routes.filter((r) => matches(r, filters) && (!filters.routes.size || filters.routes.has(r.unique_fk)));
+  routes.filter((r) => matches(r, filters) && !filters.unticked.has(r.unique_fk));

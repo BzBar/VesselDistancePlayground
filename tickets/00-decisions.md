@@ -51,12 +51,20 @@
 - ค่าเวลาที่มี offset แปลงเป็น UTC+7
 
 ### Feedback รอบ Windows (ยืนยัน/อนุมัติแผน 2026-11-30, ticket 15-23)
-- Average deviation (%) = (avg actual - avg segmental) / avg segmental x 100
+- Average deviation (%) = ค่าเฉลี่ยของ % รายวัน (เปลี่ยน 2026-12-01 ดูหัวข้อ feedback รอบ 2)
 - ตัวหารค่าเฉลี่ยต่อวันเลือกได้ ค่าเริ่มต้น = วันที่มี route
 - โหมด Day/Custom วัดทั้งช่วง: segmental = จุดเริ่มช่วง -> centroid ที่ visit -> จุดจบช่วง (ต่างจากข้อ "ทุกโหมดเริ่มและจบที่จุดใกล้ centroid")
 - คอลัมน์เสริมแสดงในการ์ดเรือตอน Playback
 - ค่าเริ่มต้นของ Disable, Mooring Buoy, Auto Resolve, เมนูคลิกขวา และสัญลักษณ์เรือ ตามที่เขียนใน ticket 16-22
 - Wave height และหน้า Spatial EDA + AI chat เป็น backlog ยังไม่ทำ
+
+### Feedback รอบ 2 (อนุมัติแผน 2026-12-01, ticket 24)
+- ใช้แทนข้อเดิมเมื่อขัดกัน
+- Average deviation %: route หลายวันกระจายระยะเท่ากันทุกวัน, วันไม่มี route = 0% (ตัวหาร data/calendar), วัน segmental = 0 ไม่นับ
+- ระยะ route ขั้นต่ำ (Nm, ค่าเริ่มต้น 0) ใช้เฉพาะตัวหาร "Days with a route" และตัดออกจากทุกอย่างในหน้า Summary ไม่มีผลกับแผนที่
+- แผนที่: มีผลคำนวณที่ไม่ stale วาดเฉพาะ route ที่ติ๊ก, ไม่เช่นนั้นวาดเส้นเต็ม
+- ติ๊ก route ทั้งหมดเป็นค่าเริ่มต้น มี checkbox All
+- ป้ายชื่อ polygon แสดงเมื่อ zoom >= 11 (แท็บ Admin แสดงทุก zoom)
 
 ## ค่าเสนอ (แก้ได้)
 
