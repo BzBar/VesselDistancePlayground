@@ -1,8 +1,10 @@
 import { Circle, Pencil, Pentagon, Square, Table, Upload } from "lucide-react";
 import { useState } from "react";
 
+import type { Dataset } from "../lib/api";
 import type { useLocations } from "../lib/useLocations";
 import LocationForm from "./LocationForm";
+import ManageImports from "./ManageImports";
 import SidePanel, { type PanelProps } from "./SidePanel";
 
 const SHAPES = [
@@ -11,9 +13,9 @@ const SHAPES = [
   ["Polygon", Pentagon],
 ] as const;
 
-type Props = PanelProps & { spatial: ReturnType<typeof useLocations>; onSheet: () => void };
+type Props = PanelProps & { spatial: ReturnType<typeof useLocations>; onSheet: () => void; datasets: Dataset[]; onDelete: (ids: number[]) => Promise<void> };
 
-export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) {
+export default function AdminPanel({ open, onToggle, spatial, onSheet, datasets, onDelete }: Props) {
   const { locations, overlaps, report, drawing, draft, resolution, resolving, importFiles: onFiles } = spatial;
   const [busy, setBusy] = useState(false);
 
@@ -27,7 +29,7 @@ export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) 
   return (
     <SidePanel open={open} onToggle={onToggle} label="Location admin">
       <section className="rounded-xl border border-slate-200 bg-white p-3">
-        <h2 className="mb-3 text-sm font-semibold">Import shapefile</h2>
+        <h2 className="mb-3 text-sm font-semibold">Import visit location as shapefile</h2>
         <label
           onDrop={(event) => {
             event.preventDefault();
@@ -61,6 +63,7 @@ export default function AdminPanel({ open, onToggle, spatial, onSheet }: Props) 
           </ul>
         )}
       </section>
+      <ManageImports datasets={datasets} onDelete={onDelete} />
       <section className="rounded-xl border border-slate-200 bg-white p-3">
         <h2 className="mb-2 text-sm font-semibold">Draw on map</h2>
         <div className="grid grid-cols-3 gap-2">

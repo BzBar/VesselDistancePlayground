@@ -1,11 +1,12 @@
 import { Anchor } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import AdminPanel from "./components/AdminPanel";
 import CoordinateSheet from "./components/CoordinateSheet";
 import FilterPanel from "./components/FilterPanel";
 import LeftPanel from "./components/LeftPanel";
 import MappingDialog from "./components/MappingDialog";
+import PlaybackPanel from "./components/PlaybackPanel";
 import QualityReport from "./components/QualityReport";
 import SymbolEditor from "./components/SymbolEditor";
 import { useToast } from "./components/Toasts";
@@ -13,7 +14,7 @@ import { fetchHealth, SERVER_DOWN, type TimeWindow } from "./lib/api";
 import { createClock, useClock } from "./lib/clock";
 import { vesselColors } from "./lib/colors";
 import { NO_FILTERS, visibleIds, visibleRoutes } from "./lib/filters";
-import { dayOf } from "./lib/playback";
+import { dayOf, dayStart } from "./lib/playback";
 import type { Divisor } from "./lib/summary";
 import { symbolOf } from "./lib/symbols";
 import { useLocations } from "./lib/useLocations";
@@ -23,9 +24,10 @@ import { useSymbols } from "./lib/useSymbols";
 import { useTelemetry } from "./lib/useTelemetry";
 import AdminLock from "./views/AdminLock";
 import MapView from "./views/MapView";
+import InsightView from "./views/InsightView";
 import SummaryView from "./views/SummaryView";
 
-const TABS = ["Map", "Admin", "Summary"] as const;
+const TABS = ["Map", "Playback", "Admin", "Summary", "Insight"] as const;
 type Tab = (typeof TABS)[number];
 type Server = "connecting" | "online" | "offline";
 
@@ -67,32 +69,37 @@ export default function App() {
         : "";
 
   const [clock] = useState(createClock);
-  const [playbackWanted, setPlaybackWanted] = useState(false);
-  const visible = telemetry.datasets.filter((d) => visibleIds(telemetry.datasets, filters).has(d.id));
-  const playbackOpen = playbackWanted && visible.length > 0;
+  // The Playback tab has its own vessel and date selection and needs no calculation.
+  const [playFilters, setPlayFilters] = useState(NO_FILTERS);
+  const visible = telemetry.datasets.filter((d) => visibleIds(telemetry.datasets, playFilters).has(d.id));
+  const playbackOpen = tab === "Playback" && visible.length > 0;
   const day = useClock(clock, (s) => s.day);
   const dayRange = visible.length
-    ? { first: dayOf(Math.min(...visible.map((d) => d.start_ts))), last: dayOf(Math.max(...visible.map((d) => d.end_ts))) }
+    ? {
+        first: [dayOf(Math.min(...visible.map((d) => d.start_ts))), playFilters.from].reduce((a, b) => (a > b ? a : b)),
+        last: [dayOf(Math.max(...visible.map((d) => d.end_ts))), playFilters.to || "9999-12-31"].reduce((a, b) => (a < b ? a : b)),
+      }
     : { first: "", last: "" };
   const vesselList = [...new Set(visible.map((d) => d.vessel))].join("\n");
   const vesselDays = usePlayback(playbackOpen ? day : "", vesselList, spatialInputs);
+
+  // Start where the data starts, not at midnight, whenever the selection changes.
+  const started = useRef("");
+  const selection = `${vesselList}|${playFilters.from}|${playFilters.to}`;
+  useEffect(() => {
+    if (!playbackOpen || started.current === selection) return;
+    started.current = selection;
+    const start = Math.max(Math.min(...visible.map((d) => d.start_ts)), playFilters.from ? dayStart(playFilters.from) : 0);
+    clock.set({ day: dayOf(start), t: start, playing: false, follow: null });
+  });
 
   const noPlay = visible.length
     ? ""
     : !telemetry.datasets.length
       ? "Import telemetry data to enable playback"
-      : telemetry.datasets.every((d) => filters.hidden.has(d.vessel))
+      : telemetry.datasets.every((d) => playFilters.hidden.has(d.vessel))
         ? "Select a vessel to enable playback"
         : "No data in the selected date range";
-
-  function togglePlayback() {
-    if (noPlay) return toast("warning", noPlay);
-    if (playbackOpen) return setPlaybackWanted(false);
-    const start = Math.min(...visible.map((d) => d.start_ts));
-    // Start where the data starts, not at midnight.
-    clock.set({ day: dayOf(start), t: start, playing: false, follow: null });
-    setPlaybackWanted(true);
-  }
 
   async function calculateNow(wanted: Mode = mode, params: Partial<TimeWindow> | undefined = wanted === "Custom" ? timeWindow : undefined) {
     if (!(await run(wanted, params))) return;
@@ -144,6 +151,13 @@ export default function App() {
     telemetry.datasets.length > 0 ? (
       <FilterPanel fill={fill} colors={colors} symbols={symbols} onSymbol={setSymbolFor} filters={filters} onChange={setFilters} routes={results?.routes ?? []} />
     ) : undefined;
+  const playbackPanel = (
+    <PlaybackPanel {...panel} filters={playFilters} onFilters={setPlayFilters} hint={noPlay} halo={telemetry.halo} onHalo={telemetry.changeHalo}>
+      {telemetry.datasets.length > 0 ? (
+        <FilterPanel noDates colors={colors} symbols={symbols} onSymbol={setSymbolFor} filters={playFilters} onChange={setPlayFilters} routes={[]} />
+      ) : undefined}
+    </PlaybackPanel>
+  );
 
   return (
     <div className="flex h-full flex-col bg-panel font-sans text-navy">
@@ -178,9 +192,11 @@ export default function App() {
 
       <main className="relative min-h-0 flex-1">
         {/* The map stays mounted so its position survives tab changes. */}
-        <div className={`absolute inset-0 flex ${tab === "Summary" ? "invisible" : ""}`}>
+        <div className={`absolute inset-0 flex ${tab === "Summary" || tab === "Insight" ? "invisible" : ""}`}>
           {admin ? (
-            <AdminPanel {...panel} spatial={spatial} onSheet={() => setSheetOpen(true)} />
+            <AdminPanel {...panel} spatial={spatial} datasets={telemetry.datasets} onDelete={telemetry.removeDatasets} onSheet={() => setSheetOpen(true)} />
+          ) : tab === "Playback" ? (
+            playbackPanel
           ) : (
             <LeftPanel
               {...panel}
@@ -195,18 +211,13 @@ export default function App() {
             blocked={blocked}
             calculating={calculating}
             onCalculate={() => calculateNow()}
-            noPlay={noPlay}
-            playing={playbackOpen}
-            onPlayback={togglePlayback}
             >
               {filterPanel()}
             </LeftPanel>
           )}
           <MapView
             playback={
-              playbackOpen && tab === "Map"
-                ? { clock, vessels: vesselDays, range: dayRange, onClose: () => setPlaybackWanted(false) }
-                : null
+              playbackOpen ? { clock, vessels: vesselDays, range: dayRange, halo: telemetry.halo } : null
             }
             locations={mapLocations}
             focus={spatial.focus}
@@ -220,7 +231,9 @@ export default function App() {
             actions={admin && !preview ? spatial : null} // no editing a previewed shape
             routes={telemetry.routes}
             shown={
-              current
+              tab === "Playback"
+                ? []
+                : current
                 ? routeLines.filter((l) => picked.has(l.unique_fk!))
                 : telemetry.routes.filter((r) => visibleIds(telemetry.datasets, filters).has(r.id!))
             }
@@ -230,7 +243,7 @@ export default function App() {
             dataKey={dataKey}
             onView={telemetry.setView}
           />
-          {tab === "Map" && telemetry.report && !playbackOpen && (
+          {tab === "Map" && telemetry.report && (
             <QualityReport
               dataset={telemetry.report}
               excludeSpikes={telemetry.excludeSpikes}
@@ -261,6 +274,7 @@ export default function App() {
             results={results}
             routes={shownRoutes}
             filters={filterPanel(true)}
+            colors={colors}
             divisor={divisor}
             onDivisor={setDivisor}
             minRouteNm={minRouteNm}
@@ -269,6 +283,7 @@ export default function App() {
             onRecalculate={() => calculateNow(results!.mode as Mode, results!.params)}
           />
         )}
+        {tab === "Insight" && <InsightView colors={colors} refresh={spatialInputs} />}
       </main>
     </div>
   );

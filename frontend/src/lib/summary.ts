@@ -13,7 +13,7 @@ export interface Totals {
 
 export function totals(routes: RouteResult[]): Totals {
   const sum = (key: "actual_nm" | "segmental_nm" | "deviation_nm") => routes.reduce((n, r) => n + r[key], 0);
-  const percents = routes.map((r) => r.deviation_pct).filter((p): p is number => p !== null);
+  const percents = rowPercents(routes);
   return {
     routes: routes.length,
     actual: sum("actual_nm"),
@@ -94,6 +94,8 @@ function dailyPercents(routes: RouteResult[], days: string[]): number[] {
   return [...sums.values()].flatMap((sum) => (!sum ? [0] : sum.segmental > 1e-9 ? [((sum.actual - sum.segmental) / sum.segmental) * 100] : []));
 }
 
+const rowPercents = (routes: RouteResult[]) => routes.map((r) => r.deviation_pct).filter((p): p is number => p !== null);
+
 function withAverages(sum: Totals, days: number | null, percents: number[]) {
   const avgActual = days ? sum.actual / days : null;
   const avgSegmental = days ? sum.segmental / days : null;
@@ -112,7 +114,8 @@ export function vesselAverages(routes: RouteResult[], divisor: Divisor, info: Da
   const percents: number[] = [];
   const rows = groupByVessel(routes).map((list) => {
     const days = divisorDays(list, divisor, info);
-    const own = days ? dailyPercents(list, days) : [];
+    // Days with a route: the Excel average of the rows' own percentages. The other divisors stay per day.
+    const own = !days ? [] : divisor === "route" ? rowPercents(list) : dailyPercents(list, days);
     own.forEach((p) => percents.push(p));
     return { name: list[0].vessel, ...withAverages(totals(list), days?.length ?? null, own) };
   });

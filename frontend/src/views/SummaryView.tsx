@@ -5,6 +5,7 @@ import DistanceChart from "../components/DistanceChart";
 import type { Distances, Results, RouteResult } from "../lib/api";
 import { fixed } from "../lib/format";
 import { formatTime } from "../lib/health";
+import { dayOf } from "../lib/playback";
 import { byDate, DIVISORS, legsCsv, longEnough, routesCsv, totals, vesselAverages, vesselsCsv, type Divisor } from "../lib/summary";
 import Placeholder from "./Placeholder";
 
@@ -16,6 +17,22 @@ const TABLE_ROWS = 100;
 const NUMBER = "px-3 py-1.5 text-right font-mono tabular-nums";
 const BOX = "overflow-x-auto rounded-xl border border-slate-200 bg-white";
 const HEADING = "text-xs font-semibold tracking-wide text-slate-500 uppercase";
+
+const HINTS = {
+  routes: "Count of routes after the filters.",
+  actual: "Actual (Nm) = geodesic sum from position to position along the route. Total = sum over the routes.",
+  segmental: "Segmental (Nm) = geodesic sum between the centroids of consecutively visited locations. Total = sum over the routes.",
+  deviation: "Deviation (Nm) = Actual - Segmental. Total = Total actual - Total segmental.",
+  routePct: "Deviation % = Diff / Segmental x 100 per route. This is the mean of the routes' percentages; routes with Segmental 0 are left out.",
+  days: "Days of the chosen divisor, summed over vessels. Days with a route = TODATE - FROMDATE + 1, the UTC+7 dates of the route's first and last position.",
+  avgActual: "Total actual / Days (Nm/day).",
+  avgSegmental: "Total segmental / Days (Nm/day).",
+  avgDeviation: "Avg actual - Avg segmental (Nm/day).",
+  avgPct: "Deviation % = Diff / Segmental x 100. With Days with a route: the mean of the routes' percentages. With other divisors: the mean of each counted day's percentage; a day without a route is 0%.",
+  vessel: "VesselName of the imported telemetry.",
+  route: "unique_fk of the route. Click to see its legs.",
+  period: "Time of the first and last position of the route (UTC+7).",
+};
 
 const number = (value: number | null, decimals: number) => (value === null ? "N/A" : fixed(value, decimals));
 const percent = (value: number | null) => (value === null ? "N/A" : `${fixed(value, 2)}%`);
@@ -68,9 +85,9 @@ function RouteRows({ route, results }: { route: RouteResult; results: Results })
   );
 }
 
-function Card({ label, value, unit }: { label: string; value: string; unit?: string }) {
+function Card({ label, value, unit, hint }: { label: string; value: string; unit?: string; hint: string }) {
   return (
-    <div role="group" aria-label={label} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+    <div role="group" aria-label={label} title={hint} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="font-mono text-2xl font-semibold tabular-nums">
         {value} {unit && <span className="text-sm font-normal text-slate-500">{unit}</span>}
@@ -102,6 +119,7 @@ interface Props {
   results: Results | null;
   routes: RouteResult[]; // after filtering
   filters?: ReactNode;
+  colors: Map<string, string>; // per vessel
   divisor: Divisor;
   onDivisor: (divisor: Divisor) => void;
   minRouteNm: string; // used with the route-days divisor
@@ -110,14 +128,22 @@ interface Props {
   onRecalculate: () => void;
 }
 
-export default function SummaryView({ results, routes: filtered, filters, divisor, onDivisor, minRouteNm, onMinRouteNm, calculating, onRecalculate }: Props) {
+export default function SummaryView({ results, routes: filtered, filters, colors, divisor, onDivisor, minRouteNm, onMinRouteNm, calculating, onRecalculate }: Props) {
   const [allRows, setAllRows] = useState(false);
   // Memoised: the charts are not rebuilt, nor thousands of CSV rows rewritten, on unrelated renders.
   // Everything below, charts and CSV included, sees only these.
   const routes = longEnough(filtered, divisor, Number(minRouteNm));
   const dropped = filtered.length - routes.length;
   const key = routes.map((r) => r.unique_fk).join();
-  const perRoute = useMemo(() => routes.slice(0, CHART_ROUTES).map((r) => ({ name: r.unique_fk, actual: r.actual_nm, segmental: r.segmental_nm })), [results, key]);
+  // Labelled by start date; grouped and coloured by vessel. `routes` holds only the ticked vessels and routes.
+  const perRoute = useMemo(
+    () =>
+      [...routes]
+        .sort((a, b) => a.vessel.localeCompare(b.vessel) || a.start_ts - b.start_ts)
+        .slice(0, CHART_ROUTES)
+        .map((r) => ({ name: r.day ?? dayOf(r.start_ts), actual: r.actual_nm, segmental: r.segmental_nm, color: colors.get(r.vessel) })),
+    [results, key, [...colors].join()],
+  );
   const averages = useMemo(() => vesselAverages(routes, divisor, results ?? {}), [results, key, divisor]);
   const perDate = useMemo(() => (results?.mode === "Day" || results?.mode === "Custom" ? byDate(routes) : []), [results, key]);
   const routeFiles = useMemo(() => (routes.length ? { routes: routesCsv(routes), legs: legsCsv(routes) } : null), [results, key]);
@@ -169,11 +195,11 @@ export default function SummaryView({ results, routes: filtered, filters, diviso
           <section aria-label="Totals" className="space-y-2">
             <h3 className={HEADING}>Totals</h3>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-              <Card label="Routes" value={sum.routes.toLocaleString("en-US")} />
-              <Card label="Total actual" value={fixed(sum.actual, 2)} unit="Nm" />
-              <Card label="Total segmental" value={fixed(sum.segmental, 2)} unit="Nm" />
-              <Card label="Total deviation" value={fixed(sum.deviation, 2)} unit="Nm" />
-              <Card label="Mean route deviation" value={percent(sum.averagePct)} />
+              <Card label="Routes" value={sum.routes.toLocaleString("en-US")} hint={HINTS.routes} />
+              <Card label="Total actual" value={fixed(sum.actual, 2)} unit="Nm" hint={HINTS.actual} />
+              <Card label="Total segmental" value={fixed(sum.segmental, 2)} unit="Nm" hint={HINTS.segmental} />
+              <Card label="Total deviation" value={fixed(sum.deviation, 2)} unit="Nm" hint={HINTS.deviation} />
+              <Card label="Mean route deviation" value={percent(sum.averagePct)} hint={HINTS.routePct} />
             </div>
           </section>
 
@@ -205,11 +231,11 @@ export default function SummaryView({ results, routes: filtered, filters, diviso
             {dropped > 0 && <p className="text-xs text-amber-700">{dropped.toLocaleString("en-US")} route(s) under {minRouteNm} Nm left out.</p>}
             {divisor === "data" && !results.data_days && <p className="text-xs text-amber-700">These results have no data dates. Calculate again to use this divisor.</p>}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-              <Card label="Days" value={all.days === null ? "N/A" : all.days.toLocaleString("en-US")} />
-              <Card label="Average actual" value={number(all.avgActual, 2)} unit="Nm/day" />
-              <Card label="Average segmental" value={number(all.avgSegmental, 2)} unit="Nm/day" />
-              <Card label="Average deviation" value={number(all.avgDeviation, 2)} unit="Nm/day" />
-              <Card label="Average deviation %" value={percent(all.avgPct)} />
+              <Card label="Days" value={all.days === null ? "N/A" : all.days.toLocaleString("en-US")} hint={HINTS.days} />
+              <Card label="Average actual" value={number(all.avgActual, 2)} unit="Nm/day" hint={HINTS.avgActual} />
+              <Card label="Average segmental" value={number(all.avgSegmental, 2)} unit="Nm/day" hint={HINTS.avgSegmental} />
+              <Card label="Average deviation" value={number(all.avgDeviation, 2)} unit="Nm/day" hint={HINTS.avgDeviation} />
+              <Card label="Average deviation %" value={percent(all.avgPct)} hint={HINTS.avgPct} />
             </div>
           </section>
 
@@ -219,9 +245,9 @@ export default function SummaryView({ results, routes: filtered, filters, diviso
                 <table aria-label="Vessel averages" className="w-full text-left">
                   <thead className="bg-slate-100 text-xs">
                     <tr>
-                      <th className="px-3 py-2">Vessel</th>
-                      {["Routes", "Days", "Total actual", "Total segmental", "Total deviation", "Avg actual / day", "Avg segmental / day", "Avg deviation / day", "Avg deviation %"].map((name) => (
-                        <th key={name} className="px-3 py-2 text-right">{name}</th>
+                      <th title={HINTS.vessel} className="px-3 py-2">Vessel</th>
+                      {([["Routes", "routes"], ["Days", "days"], ["Total actual", "actual"], ["Total segmental", "segmental"], ["Total deviation", "deviation"], ["Avg actual / day", "avgActual"], ["Avg segmental / day", "avgSegmental"], ["Avg deviation / day", "avgDeviation"], ["Avg deviation %", "avgPct"]] as const).map(([name, hint]) => (
+                        <th key={name} title={HINTS[hint]} className="px-3 py-2 text-right">{name}</th>
                       ))}
                     </tr>
                   </thead>
@@ -243,10 +269,17 @@ export default function SummaryView({ results, routes: filtered, filters, diviso
 
               {perDate.length > 0 && <DistanceChart title="Actual vs segmental by date" items={perDate} dates />}
               <div className="grid gap-3 xl:grid-cols-2">
+                <div>
+                <ul aria-label="Vessel colours" className="mb-1 flex flex-wrap gap-3 text-xs">
+                  {[...new Set(routes.map((r) => r.vessel))].map((v) => (
+                    <li key={v} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: colors.get(v) }} aria-hidden />{v}</li>
+                  ))}
+                </ul>
                 <DistanceChart
                   title={`Actual vs segmental per route${routes.length > CHART_ROUTES ? `, first ${CHART_ROUTES} of ${routes.length.toLocaleString("en-US")}` : ""}`}
                   items={perRoute}
                 />
+                </div>
                 <DistanceChart title="Actual vs segmental per vessel" items={rows} />
               </div>
             </>
@@ -256,10 +289,10 @@ export default function SummaryView({ results, routes: filtered, filters, diviso
             <table aria-label="Route results" className="w-full text-left">
               <thead className="bg-slate-100 text-xs">
                 <tr>
-                  <th className="px-3 py-2">Route</th>
-                  <th className="px-3 py-2">Start → End</th>
-                  {["Actual", "Segmental", "Deviation", "Deviation %"].map((name) => (
-                    <th key={name} className="px-3 py-2 text-right">{name}</th>
+                  <th title={HINTS.route} className="px-3 py-2">Route</th>
+                  <th title={HINTS.period} className="px-3 py-2">Start → End</th>
+                  {([["Actual", "actual"], ["Segmental", "segmental"], ["Deviation", "deviation"], ["Deviation %", "routePct"]] as const).map(([name, hint]) => (
+                    <th key={name} title={HINTS[hint]} className="px-3 py-2 text-right">{name}</th>
                   ))}
                 </tr>
               </thead>

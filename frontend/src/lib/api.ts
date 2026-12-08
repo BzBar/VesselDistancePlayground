@@ -1,3 +1,4 @@
+import type { Halo } from "./halo";
 import type { VesselDay } from "./playback";
 
 export interface Health {
@@ -23,6 +24,7 @@ export interface Dataset {
   longest_gap: number;
   start_ts: number;
   end_ts: number;
+  imported_at: number | null; // epoch seconds; null for data imported by an older version
 }
 
 export interface Route {
@@ -58,10 +60,15 @@ export function fetchRoutes({ zoom, bbox }: View) {
   return getJson<Route[]>(`/api/routes?${query}`);
 }
 
-export const fetchSettings = () => getJson<{ exclude_spikes: boolean }>("/api/settings");
+export const fetchSettings = () => getJson<{ exclude_spikes: boolean; halo: Halo | null }>("/api/settings");
 
 export async function saveExcludeSpikes(value: boolean): Promise<void> {
   const response = await sendJson("/api/settings", "PUT", { exclude_spikes: value });
+  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+}
+
+export async function saveHalo(halo: Halo): Promise<void> {
+  const response = await sendJson("/api/settings", "PUT", { halo });
   if (!response.ok) throw new Error(`Request failed: ${response.status}`);
 }
 
@@ -132,6 +139,11 @@ export async function saveLocation({ name, loc_type, name_cal, geometry }: Locat
 
 export async function deleteLocation(id: number): Promise<void> {
   const response = await fetch(`/api/locations/${id}`, { method: "DELETE" });
+  if (!response.ok) throw await problem(response);
+}
+
+export async function deleteDatasets(ids: number[]): Promise<void> {
+  const response = await sendJson("/api/datasets/delete", "POST", { ids });
   if (!response.ok) throw await problem(response);
 }
 
@@ -258,6 +270,8 @@ export interface Results {
 }
 
 export const fetchResults = () => getJson<Results | null>("/api/results");
+/** One Month-mode row per vessel-month, whatever mode the stored results use. */
+export const fetchInsight = () => getJson<RouteResult[]>("/api/insight/monthly");
 export const fetchResultLines = (zoom: number) => getJson<Route[]>(`/api/results/lines?zoom=${zoom}`);
 
 export async function calculate(mode: string, window?: Partial<TimeWindow>): Promise<Results> {

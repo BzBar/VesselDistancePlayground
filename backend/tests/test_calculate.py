@@ -3,6 +3,7 @@ import pytest
 from app import db
 from app.calculate import Track, month_routes
 from app.geo import distance_nm
+from test_app import client_for
 from test_locations import mockup_files, post, unlocked
 from test_overlaps import body, square
 from test_telemetry import MOCKUP, csv_bytes, row, upload
@@ -171,3 +172,58 @@ def test_overlap_blocks_calculation_and_unknown_mode_is_refused(tmp_path):
 
     assert response.status_code == 409
     assert "overlap" in response.json()["detail"]
+
+
+def test_deleting_datasets_needs_admin_removes_points_and_marks_results_stale(tmp_path):
+    client = prepared(tmp_path)
+    calculate(client)
+    (dataset,) = client.get("/api/datasets").json()
+    assert dataset["imported_at"] > 0
+
+    locked = client_for(tmp_path / "other")
+    assert locked.post("/api/datasets/delete", json={"ids": [1]}).status_code == 403
+
+    assert client.post("/api/datasets/delete", json={"ids": [dataset["id"], 999]}).json() == {"deleted": 1}
+    assert client.get("/api/datasets").json() == []
+    assert client.get(f"/api/datasets/{dataset['id']}/spatial").status_code == 404
+    assert client.get("/api/results").json()["stale"] is True
+    assert client.post("/api/datasets/delete", json={"ids": []}).status_code == 422
+
+
+def test_insight_monthly_rows_ignore_the_stored_mode_and_follow_data_changes(tmp_path):
+    client = unlocked(tmp_path)
+    assert client.get("/api/insight/monthly").json() == []  # no data
+
+    client = prepared(tmp_path / "second")
+    calculate(client, "Day")
+    stored = client.get("/api/results").json()
+
+    (row,) = client.get("/api/insight/monthly").json()
+    assert row["unique_fk"] == "Route_MV_NauticalStar_2026_10"
+    assert "legs" not in row and row["actual_nm"] == pytest.approx(286.835, abs=0.01)
+    assert client.get("/api/results").json() == stored  # Summary results untouched
+    assert client.get("/api/insight/monthly").json() == [row]  # cached by revision
+
+    first = client.get("/api/locations").json()[0]
+    client.delete(f"/api/locations/{first['id']}")
+    assert client.get("/api/insight/monthly").json() != [row]
+
+
+def test_insight_monthly_is_refused_while_locations_overlap(tmp_path):
+    client = prepared(tmp_path)
+    client.post("/api/locations", json=body("OVER", square(100.57, 7.2, 0.1)))
+    assert client.get("/api/insight/monthly").status_code == 409
+
+
+def test_insight_monthly_concurrent_calls_compute_once(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from app import main
+
+    client = prepared(tmp_path)
+    calls = []
+    real = main.month_routes
+    monkeypatch.setattr(main, "month_routes", lambda *a: calls.append(1) or real(*a))
+    with ThreadPoolExecutor(8) as pool:
+        replies = list(pool.map(lambda _: client.get("/api/insight/monthly"), range(8)))
+    assert [r.status_code for r in replies] == [200] * 8
+    assert len(calls) == 1

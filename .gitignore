@@ -8,6 +8,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 .DS_Store
+Feedback_3rd/
 
 # local database and settings
 *.db

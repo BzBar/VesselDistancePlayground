@@ -3,6 +3,7 @@ import { Ship } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MapContainer, ScaleControl, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 
+import MeasureTools from "../components/MeasureTools";
 import PlaybackDock, { type DayRange } from "../components/PlaybackDock";
 import PlaybackHud from "../components/PlaybackHud";
 import PlaybackLayer from "../components/PlaybackLayer";
@@ -14,6 +15,7 @@ import { useToast } from "../components/Toasts";
 import VectorBasemap from "../components/VectorBasemap";
 import type { Geometry, Location, Overlap, Route, VesselSymbol, View } from "../lib/api";
 import { BASEMAPS, type Basemap } from "../lib/basemaps";
+import type { Halo } from "../lib/halo";
 import type { Clock } from "../lib/clock";
 import { toLatLngs } from "../lib/geometry";
 import type { VesselDay } from "../lib/playback";
@@ -99,7 +101,7 @@ export interface PlaybackProps {
   clock: Clock;
   vessels: VesselDay[];
   range: DayRange;
-  onClose: () => void;
+  halo: Halo;
 }
 
 interface Props {
@@ -171,6 +173,7 @@ export default function MapView(props: Props) {
         <ZoomControl position="bottomright" />
         <ScaleControl position="bottomleft" imperial={false} />
         <ResizeWatcher />
+        <MeasureTools suspended={!!props.drawing || !!draft} className={`top-16 ${playback ? "right-[16.5rem]" : "right-3"}`} />
         {!playback && <CursorReadout />}
         {/* The location being edited is drawn by the editor instead. */}
         <PolygonLayer locations={locations.filter((l) => l.id !== draft?.id)} overlaps={overlaps} onMenu={admin ? setMenu : undefined} allLabels={props.allLabels} />
@@ -179,7 +182,7 @@ export default function MapView(props: Props) {
         <FocusLocations locations={focus} />
         <ViewSync routes={routes} dataKey={dataKey} onView={onView} />
         {playback ? (
-          <PlaybackLayer clock={playback.clock} vessels={playback.vessels} colors={colors} symbols={props.symbols} darkMap={basemapId !== "light"} />
+          <PlaybackLayer clock={playback.clock} vessels={playback.vessels} colors={colors} symbols={props.symbols} darkMap={basemapId !== "light"} halo={playback.halo} />
         ) : (
           <RouteLayer routes={shown} colors={colors} />
         )}
@@ -190,7 +193,7 @@ export default function MapView(props: Props) {
       {playback && (
         <>
           <PlaybackHud clock={playback.clock} vessels={playback.vessels} colors={colors} onSymbol={props.onSymbol} />
-          <PlaybackDock clock={playback.clock} range={playback.range} onClose={playback.onClose} />
+          <PlaybackDock clock={playback.clock} range={playback.range} />
         </>
       )}
 

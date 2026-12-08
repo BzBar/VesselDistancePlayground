@@ -1,4 +1,4 @@
-import { Calculator, Play, Upload } from "lucide-react";
+import { Calculator, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Dataset, TimeWindow } from "../lib/api";
@@ -6,7 +6,7 @@ import { healthLevel, LEVEL_STYLE } from "../lib/health";
 import { MODES, type Mode } from "../lib/useResults";
 import SidePanel, { type PanelProps } from "./SidePanel";
 
-function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
+export function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-3">
       <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
@@ -31,12 +31,9 @@ interface Props extends PanelProps {
   blocked: string; // why calculation is unavailable, or empty
   calculating: boolean;
   onCalculate: () => void;
-  noPlay: string; // why playback is unavailable, or empty
-  playing: boolean; // the playback dock is open
-  onPlayback: () => void;
 }
 
-export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport, children, mode, onMode, timeWindow, onTimeWindow, blocked, calculating, onCalculate, noPlay, playing, onPlayback }: Props) {
+export default function LeftPanel({ open, onToggle, datasets, importing, onFiles, onReport, children, mode, onMode, timeWindow, onTimeWindow, blocked, calculating, onCalculate }: Props) {
 
   function take(list: FileList | null) {
     if (list?.length && !importing) onFiles([...list]);
@@ -145,17 +142,6 @@ export default function LeftPanel({ open, onToggle, datasets, importing, onFiles
                 </button>
               </span>
               {blocked && <p className="text-xs text-slate-500">{blocked}</p>}
-              <span className="block" title={noPlay}>
-                {/* Not `disabled`: a click explains why playback is unavailable. */}
-                <button
-                  onClick={onPlayback}
-                  aria-disabled={noPlay !== ""}
-                  aria-pressed={playing}
-                  className={`flex w-full items-center justify-center gap-2 rounded-lg border py-2 text-sm font-semibold aria-disabled:opacity-50 ${playing ? "border-action bg-action/10 text-action" : "border-slate-300"}`}
-                >
-                  <Play size={16} aria-hidden /> Playback Mode
-                </button>
-              </span>
             </div>
           </Step>
     </SidePanel>

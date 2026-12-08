@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import time
 from bisect import bisect_left, bisect_right
 from contextlib import contextmanager
 from functools import lru_cache
@@ -89,6 +90,7 @@ MIGRATIONS: list[str] = [
     ALTER TABLE datasets ADD COLUMN extra_columns TEXT;
     ALTER TABLE points ADD COLUMN extra TEXT;
     """,
+    "ALTER TABLE datasets ADD COLUMN imported_at INTEGER;",  # epoch seconds; NULL for data imported before this
 ]
 
 
@@ -129,12 +131,19 @@ def exclude_spikes(connection: sqlite3.Connection) -> bool:
 
 def get_settings(path: Path) -> dict:
     with connect(path) as connection:
-        return {"exclude_spikes": exclude_spikes(connection)}
+        halo = connection.execute("SELECT value FROM app_meta WHERE key = 'halo'").fetchone()
+        return {"exclude_spikes": exclude_spikes(connection), "halo": json.loads(halo[0]) if halo else None}
 
 
 def set_exclude_spikes(path: Path, value: bool) -> None:
     with connect(path) as connection:
         connection.execute("INSERT OR REPLACE INTO app_meta VALUES ('exclude_spikes', ?)", (str(int(value)),))
+
+
+def set_halo(path: Path, value: str) -> None:
+    # Display only: the revision trigger watches 'exclude_spikes' alone, so results stay current.
+    with connect(path) as connection:
+        connection.execute("INSERT OR REPLACE INTO app_meta VALUES ('halo', ?)", (value,))
 
 
 # spike is a bit field: 1 = reported speed, 2 = implied speed.
@@ -171,10 +180,10 @@ def save_dataset(path: Path, data: Telemetry, overwrite: bool) -> int:
             connection.execute("DELETE FROM points WHERE dataset_id = ?", (old[0],))
             connection.execute("DELETE FROM datasets WHERE id = ?", (old[0],))
         dataset_id = connection.execute(
-            "INSERT INTO datasets (vessel, month, rows_read, bad_time, bad_coords, duplicates, conflicts, gaps, longest_gap, extra_columns)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO datasets (vessel, month, rows_read, bad_time, bad_coords, duplicates, conflicts, gaps, longest_gap, extra_columns, imported_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (data.vessel, data.month, data.rows_read, data.bad_time, data.bad_coords, data.duplicates, data.conflicts,
-             data.gaps, data.longest_gap, _json(data.extra_columns)),
+             data.gaps, data.longest_gap, _json(data.extra_columns), int(time.time())),
         ).lastrowid
         connection.executemany(
             "INSERT INTO points (dataset_id, ts, lat, lon, speed, heading, spike, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -182,6 +191,15 @@ def save_dataset(path: Path, data: Telemetry, overwrite: bool) -> int:
              for p, flag in zip(data.points, data.spikes)),
         )
         return dataset_id
+
+
+def delete_datasets(path: Path, ids: list[int]) -> int:
+    """Remove datasets and their points. The dataset delete trigger moves the revision, so results go stale."""
+    with connect(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        marks = ",".join("?" * len(ids))
+        connection.execute(f"DELETE FROM points WHERE dataset_id IN ({marks})", ids)
+        return connection.execute(f"DELETE FROM datasets WHERE id IN ({marks})", ids).rowcount
 
 
 def _json(values: tuple | None) -> str | None:

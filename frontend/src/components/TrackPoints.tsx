@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
 
+import { haloColor, type Halo } from "../lib/halo";
 import { pointLabel, type Sample } from "../lib/playback";
 
 export interface Track {
@@ -11,7 +12,7 @@ export interface Track {
 /** Every position as a dot with its time and speed as plain text.
  *
  * Drawn on one canvas: a DOM label per position would stall with dense data. */
-export default function TrackPoints({ tracks, darkMap }: { tracks: Track[]; darkMap: boolean }) {
+export default function TrackPoints({ tracks, darkMap, halo }: { tracks: Track[]; darkMap: boolean; halo: Halo | null }) {
   const map = useMap();
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const draw = useRef(() => {});
@@ -37,12 +38,24 @@ export default function TrackPoints({ tracks, darkMap }: { tracks: Track[]; dark
     context.textBaseline = "middle";
     context.lineJoin = "round";
     // Text and its outline are opposites, so labels read on any background.
-    const [ink, halo] = darkMap ? ["#ffffff", "#0f172a"] : ["#0f172a", "#ffffff"];
+    const [ink, outline] = darkMap ? ["#ffffff", "#0f172a"] : ["#0f172a", "#ffffff"];
 
     for (const { color, points } of tracks) {
       for (const [ts, lat, lon, speed] of points) {
         const { x, y } = map.latLngToContainerPoint([lat, lon]);
         if (x < -100 || x > size.x + 10 || y < -10 || y > size.y + 10) continue;
+        const ring = haloColor(halo, speed);
+        if (ring) {
+          context.beginPath();
+          context.arc(x, y, 8, 0, 2 * Math.PI);
+          context.fillStyle = ring;
+          context.globalAlpha = 0.45;
+          context.fill();
+          context.globalAlpha = 1;
+          context.lineWidth = 2;
+          context.strokeStyle = ring;
+          context.stroke();
+        }
         context.beginPath();
         context.arc(x, y, 3.5, 0, 2 * Math.PI);
         context.fillStyle = color;
@@ -52,7 +65,7 @@ export default function TrackPoints({ tracks, darkMap }: { tracks: Track[]; dark
         context.stroke();
         const text = pointLabel(ts, speed);
         context.lineWidth = 3;
-        context.strokeStyle = halo;
+        context.strokeStyle = outline;
         context.strokeText(text, x + 7, y);
         context.fillStyle = ink;
         context.fillText(text, x + 7, y);

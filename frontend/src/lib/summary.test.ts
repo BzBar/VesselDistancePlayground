@@ -51,7 +51,7 @@ describe("daily averages", () => {
   it("divides by the distinct vessel dates the routes cover", () => {
     const { rows, all } = vesselAverages(trips, "route", info);
     expect(rows[0]).toMatchObject({ name: "A", routes: 2, days: 3, avgActual: 20, avgSegmental: 15, avgDeviation: 5 });
-    expect(rows[0].avgPct).toBeCloseTo(33.333, 2);
+    expect(rows[0].avgPct).toBeCloseTo(33.333, 2); // 33.33 and 33.33
     expect(rows[1]).toMatchObject({ name: "B", days: 1, avgActual: 5, avgSegmental: 0, avgDeviation: 5, avgPct: null });
     expect(all).toMatchObject({ days: 4, avgActual: 16.25, avgSegmental: 11.25, avgDeviation: 5 });
   });
@@ -81,8 +81,8 @@ describe("daily averages", () => {
     ]);
   });
 
-  it("averages each day's deviation percentage, counting idle days as 0%", () => {
-    // 1 Oct: 12 on 10 = 20%. 2-3 Oct share 28 on 20 = 40% each. A segmental 0 day is not counted.
+  it("averages the rows' own percentages for days with a route, and each day's for the other divisors (idle days 0%)", () => {
+    // Rows: 20%, 40%, N/A. 2-3 Oct share 28 on 20 = 40% each day. A segmental 0 day is not counted.
     const own = [
       span("A", "10-01T01:00", "10-01T02:00", 12, 10),
       span("A", "10-02T01:00", "10-03T02:00", 28, 20),
@@ -91,16 +91,22 @@ describe("daily averages", () => {
     ];
     const days = { data_days: { a: ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"], b: ["2026-10-01"] } };
     const route = vesselAverages(own, "route", days);
-    expect(route.rows[0].avgPct).toBeCloseTo(100 / 3);
-    expect(route.all.avgPct).toBeCloseTo((20 + 40 + 40 + 10) / 4);
+    expect(route.rows[0].avgPct).toBeCloseTo(30);
+    expect(route.all.avgPct).toBeCloseTo((20 + 40 + 10) / 3);
     expect(vesselAverages(own, "data", days).rows[0].avgPct).toBeCloseTo(100 / 4); // 5 Oct is 0%
     expect(vesselAverages(own, "calendar", days).rows[0].avgPct).toBeCloseTo(100 / 30);
     expect(vesselAverages(own.slice(2, 3), "route", days).all.avgPct).toBeNull();
   });
 
-  it("adds up routes sharing a day before taking its percentage", () => {
-    const own = [span("A", "10-01T01:00", "10-01T02:00", 2, 1), span("A", "10-01T03:00", "10-01T04:00", 9, 9)];
-    expect(vesselAverages(own, "route", {}).all.avgPct).toBeCloseTo(10);
+  it("matches the Excel sheet: TMS CHANA 04/2026, 1 to 10 April", () => {
+    const chana = span("TMS CHANA", "04-01T05:00", "04-10T20:00", 1463.434, 947.484);
+    const { rows } = vesselAverages([chana], "route", {});
+    expect(rows[0].days).toBe(10); // TODATE - FROMDATE + 1
+    expect(rows[0].avgActual).toBeCloseTo(146.34, 2);
+    expect(rows[0].avgPct).toBeCloseTo(54.45, 2); // Diff / Segmental x 100
+    // A second row of 5 days at 20%: the vessel's % is the mean of the rows (37.23), not day-weighted (42.96).
+    const may = span("TMS CHANA", "05-01T05:00", "05-05T20:00", 120, 100);
+    expect(vesselAverages([chana, may], "route", {}).rows[0].avgPct).toBeCloseTo((54.45 + 20) / 2, 2);
   });
 
   it("drops routes under the minimum distance for the route-days divisor only", () => {

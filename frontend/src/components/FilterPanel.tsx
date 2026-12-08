@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { VesselSymbol } from "../lib/api";
+import { MONTHS } from "../lib/insight";
 import { NO_FILTERS, type Filters } from "../lib/filters";
 import { symbolOf, symbolSvg } from "../lib/symbols";
 
@@ -10,6 +11,7 @@ interface Props {
   onChange: (filters: Filters) => void;
   routes: { unique_fk: string; vessel: string }[]; // of the last calculation
   fill?: boolean; // the route list takes the remaining height
+  noDates?: boolean; // the dates are chosen elsewhere
   symbols: VesselSymbol[];
   onSymbol: (vessel: string) => void;
 }
@@ -18,7 +20,7 @@ interface Props {
 const LISTED = 100;
 const FIELD = "w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs";
 
-export default function FilterPanel({ colors, filters, onChange, routes, fill, symbols, onSymbol }: Props) {
+export default function FilterPanel({ colors, filters, onChange, routes, fill, noDates, symbols, onSymbol }: Props) {
   const [search, setSearch] = useState("");
   const [allRoutes, setAllRoutes] = useState(false);
   // Only the routes of ticked vessels are offered.
@@ -72,6 +74,7 @@ export default function FilterPanel({ colors, filters, onChange, routes, fill, s
           </li>
         ))}
       </ul>
+      {!noDates && (
       <div className="grid grid-cols-2 gap-2">
         <label className="min-w-0">
           From
@@ -82,6 +85,29 @@ export default function FilterPanel({ colors, filters, onChange, routes, fill, s
           <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => onChange({ ...filters, to: e.target.value })} className={FIELD} />
         </label>
       </div>
+      )}
+      {!noDates && (
+        <div role="group" aria-label="Months" className="space-y-1">
+          <p className="font-medium">Months <span className="font-normal text-slate-500">(none ticked = all)</span></p>
+          <div className="grid grid-cols-4 gap-1">
+            {MONTHS.map((name, i) => (
+              <label key={name} className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  checked={filters.months.has(i + 1)}
+                  onChange={(e) => {
+                    const months = new Set(filters.months);
+                    if (e.target.checked) months.add(i + 1);
+                    else months.delete(i + 1);
+                    onChange({ ...filters, months });
+                  }}
+                />
+                {name}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       {routes.length > 0 && (
         <div role="group" aria-label="Calculated routes" className={fill ? "flex min-h-40 flex-1 flex-col" : undefined}>
           <p className="font-medium">Routes</p>
@@ -110,7 +136,7 @@ export default function FilterPanel({ colors, filters, onChange, routes, fill, s
           )}
         </div>
       )}
-      {(filters.hidden.size > 0 || filters.unticked.size > 0 || filters.from || filters.to) && (
+      {(filters.hidden.size > 0 || filters.unticked.size > 0 || filters.months.size > 0 || filters.from || filters.to) && (
         <button onClick={() => onChange(NO_FILTERS)} className="self-start font-medium text-action">
           Clear filters
         </button>

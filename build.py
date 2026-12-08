@@ -13,6 +13,7 @@ import sys
 from run import BACKEND, FRONTEND, ROOT, VENV_PYTHON, ensure_node, ensure_python, run
 
 NAME = "VesselDistancePlayground"
+ICONS = {"win32": "icon.ico", "darwin": "icon.icns"}  # from scripts/make_icons.py; Linux has none
 
 
 def main() -> None:
@@ -28,8 +29,9 @@ def main() -> None:
 
         print("Packaging...")
         windowed = ["--windowed"] if sys.platform == "win32" else []
+        icon = ["--icon", ROOT / "assets" / ICONS[sys.platform]] if sys.platform in ICONS else []
         run([
-            VENV_PYTHON, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", *windowed,
+            VENV_PYTHON, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", *windowed, *icon,
             "--name", NAME,
             "--distpath", ROOT / "dist",
             "--workpath", ROOT / "build",

@@ -10,7 +10,7 @@ vi.mock("./views/MapView", async () => {
   const { default: Dock } = await import("./components/PlaybackDock");
   return {
     default: ({ playback, focus, locations, shown }: { playback: PlaybackProps | null; focus: unknown[]; locations: { geometry: unknown }[]; shown: { id?: number; unique_fk?: string }[] }) => (
-      <div>map<output data-testid="shown">{shown.map((r) => r.unique_fk ?? r.id).join()}</output><output data-testid="focus">{JSON.stringify(focus)}</output><output data-testid="shapes">{JSON.stringify(locations.map((l) => l.geometry))}</output>{playback && <Dock clock={playback.clock} range={playback.range} onClose={playback.onClose} />}</div>
+      <div>map<output data-testid="shown">{shown.map((r) => r.unique_fk ?? r.id).join()}</output><output data-testid="focus">{JSON.stringify(focus)}</output><output data-testid="shapes">{JSON.stringify(locations.map((l) => l.geometry))}</output>{playback && <Dock clock={playback.clock} range={playback.range} />}</div>
     ),
   };
 });
@@ -28,7 +28,7 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 const dataset = {
   id: 1, vessel: "MV A", month: "2026-10", rows_read: 94, points: 92, retained: 91, duplicates: 1, conflicts: 0,
   bad_coords: 1, bad_time: 0, spikes: 1, spikes_reported: 1, spikes_implied: 0, gaps: 0, longest_gap: 0,
-  start_ts: 1790809200, end_ts: 1790971200,
+  start_ts: 1790809200, end_ts: 1790971200, imported_at: 1790900000,
 };
 let imported = false;
 let shapesImported = false;
@@ -52,6 +52,7 @@ const location = {
   geometry: { type: "Polygon", coordinates: [[[100, 7], [100, 7.1], [100.1, 7], [100, 7]]] },
 };
 let excludeSpikes = true;
+let halo: unknown = null;
 const cut = { type: "Polygon", coordinates: [[[100, 7], [100, 7.05], [100.1, 7], [100, 7]]] };
 const resolution = {
   revision: 7,
@@ -125,8 +126,12 @@ function healthy(url: string, init?: RequestInit) {
     return reply({ imported: 1, rejected: [{ row: 2, reason: "empty Name" }], warnings: [] });
   }
   if (url === "/api/settings") {
-    if (init?.method === "PUT") excludeSpikes = JSON.parse(init.body as string).exclude_spikes;
-    return reply({ exclude_spikes: excludeSpikes });
+    if (init?.method === "PUT") {
+      const body = JSON.parse(init.body as string);
+      excludeSpikes = body.exclude_spikes ?? excludeSpikes;
+      halo = body.halo ?? halo;
+    }
+    return reply({ exclude_spikes: excludeSpikes, halo });
   }
   if (url.startsWith("/api/telemetry/preview")) {
     const query = new URL(url, "http://x").searchParams;
@@ -167,6 +172,7 @@ beforeEach(() => {
   imported = false;
   shapesImported = false;
   excludeSpikes = true;
+  halo = null;
   overlapping = true;
   disabled = false;
   applied = undefined;
@@ -201,9 +207,9 @@ describe("app shell", () => {
     expect(screen.queryByText(/Cannot reach the local server/)).toBeNull();
   });
 
-  it("switches between the three views", () => {
+  it("switches between the views", () => {
     renderApp();
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Map", "Admin", "Summary"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Map", "Playback", "Admin", "Summary", "Insight"]);
     fireEvent.click(screen.getByRole("tab", { name: "Admin" }));
     expect(screen.getByRole("dialog", { name: "Unlock Admin" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Summary" }));
@@ -220,28 +226,27 @@ describe("app shell", () => {
     expect(screen.getByRole("complementary", { name: "Workflow" })).toBeTruthy();
   });
 
-  it("greys out playback without data and says why when clicked", () => {
+  it("has no playback button on the Map tab and a Playback tab instead", () => {
     renderApp();
-    const button = screen.getByRole<HTMLButtonElement>("button", { name: /Playback Mode/ });
-    expect([button.disabled, button.getAttribute("aria-disabled")]).toEqual([false, "true"]);
-    fireEvent.click(button);
-    expect(screen.getByRole("button", { name: "Dismiss notification" }).parentElement?.textContent).toBe("Import telemetry data to enable playback");
+    expect(screen.queryByRole("button", { name: /Playback Mode/ })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Playback" }));
+    expect(screen.getByRole("complementary", { name: "Playback" })).toBeTruthy();
+    expect(screen.getByText("Import telemetry data to enable playback", { selector: "p" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Playback" })).toBeNull();
   });
 
   it("says when no vessel is selected or the dates hold no data", async () => {
     imported = true;
     renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Playback" }));
     const vessel = await screen.findByRole("checkbox", { name: "MV A" });
-    const button = screen.getByRole("button", { name: /Playback Mode/ });
     fireEvent.click(vessel);
-    fireEvent.click(button);
-    expect(screen.getByText("Select a vessel to enable playback", { selector: "span" })).toBeTruthy();
+    expect(screen.getByText("Select a vessel to enable playback", { selector: "p" })).toBeTruthy();
     fireEvent.click(vessel);
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2027-01-01" } });
-    fireEvent.click(button);
-    expect(screen.getByText("No data in the selected date range", { selector: "span" })).toBeTruthy();
+    expect(screen.getByText("No data in the selected date range", { selector: "p" })).toBeTruthy();
   });
+
 
   it("asks before overwriting and keeps data when cancelled", async () => {
     const confirm = vi.fn(() => false);
@@ -417,6 +422,7 @@ describe("app shell", () => {
     fireEvent.change(field, { target: { value: "changeme" } });
     fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
     expect(await screen.findByRole("complementary", { name: "Location admin" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Import visit location as shapefile" })).toBeTruthy();
 
     chooseFile("a.shp");
     const mapping = await screen.findByRole("dialog", { name: /Columns of a\.shp/ });
@@ -723,14 +729,11 @@ describe("app shell", () => {
     expect(screen.getByRole("heading", { name: /LQ-LQ results/ })).toBeTruthy(); // same mode as before
   });
 
-  it("opens daily playback for the visible vessels", async () => {
+  it("plays the vessels chosen on the Playback tab without calculating", async () => {
     imported = true;
     renderApp();
-    const button = screen.getByRole<HTMLButtonElement>("button", { name: /Playback Mode/ });
-    await vi.waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
-    fireEvent.click(button);
-
-    const dock = within(screen.getByRole("region", { name: "Playback" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Playback" }));
+    const dock = within(await screen.findByRole("region", { name: "Playback" }));
     const day = dock.getByLabelText<HTMLInputElement>("Playback day");
     const time = () => dock.getByLabelText("Playback time").textContent;
     expect([day.value, day.min, day.max, time()]).toEqual(["2026-10-01", "2026-10-01", "2026-10-03", "06:00:00"]);
@@ -759,6 +762,26 @@ describe("app shell", () => {
     // Hiding every vessel leaves nothing to play.
     fireEvent.click(screen.getByRole("checkbox", { name: "MV A" }));
     expect(screen.queryByRole("region", { name: "Playback" })).toBeNull();
-    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Close playback" })).toBeNull();
+  });
+
+  it("saves the halo ranges and refuses an upside-down range", async () => {
+    renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: "Playback" }));
+    const ranges = within(screen.getByRole("list", { name: "Halo ranges" }));
+    expect(ranges.getAllByRole("listitem")).toHaveLength(4);
+    expect(ranges.getByLabelText<HTMLInputElement>("Range 4 to").value).toBe("50");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show halo" }));
+    await vi.waitFor(() => expect((halo as { enabled: boolean }).enabled).toBe(true));
+    fireEvent.change(ranges.getByLabelText("Range 1 to"), { target: { value: "1.5" } });
+    await vi.waitFor(() => expect((halo as { ranges: { max: number }[] }).ranges[0].max).toBe(1.5));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove range 4" }));
+    await vi.waitFor(() => expect((halo as { ranges: unknown[] }).ranges).toHaveLength(3));
+
+    fireEvent.change(ranges.getByLabelText("Range 1 to"), { target: { value: "0" } }); // not above its start
+    expect(screen.getByText(/Changes are not saved until fixed/)).toBeTruthy();
+    expect((halo as { ranges: { max: number }[] }).ranges[0].max).toBe(1.5);
   });
 });

@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from app.geo import distance_nm
@@ -67,12 +69,12 @@ def test_report_and_toggle_through_the_api(tmp_path):
     expected = {"rows_read": 94, "duplicates": 1, "conflicts": 0, "bad_coords": 1, "spikes": 1,
                 "spikes_reported": 1, "spikes_implied": 0, "gaps": 0, "points": 92, "retained": 91}
     assert {key: report[key] for key in expected} == expected
-    assert client.get("/api/settings").json() == {"exclude_spikes": True}
+    assert client.get("/api/settings").json() == {"exclude_spikes": True, "halo": None}
     spike = [8.5, 101.2]
     assert spike not in client.get("/api/routes").json()[0]["lines"][0]
 
     assert client.put("/api/settings", json={"exclude_spikes": False}).status_code == 200
-    assert client_for(tmp_path).get("/api/settings").json() == {"exclude_spikes": False}  # remembered
+    assert client_for(tmp_path).get("/api/settings").json() == {"exclude_spikes": False, "halo": None}  # remembered
     assert client.get("/api/datasets").json()[0]["retained"] == 92
     assert spike in client.get("/api/routes").json()[0]["lines"][0]
 
@@ -90,4 +92,28 @@ def test_settings_cannot_be_changed_by_a_cross_site_form(tmp_path):
     response = client.put("/api/settings", content='{"exclude_spikes": false}', headers={"content-type": "text/plain"})
 
     assert response.status_code == 422
-    assert client.get("/api/settings").json() == {"exclude_spikes": True}
+    assert client.get("/api/settings").json() == {"exclude_spikes": True, "halo": None}
+
+
+HALO = {"enabled": True, "ranges": [{"min": 0, "max": 2, "color": "#ff0000"}, {"min": 2, "max": 50, "color": "#00ff00"}]}
+
+
+def test_halo_setting_is_remembered_and_leaves_results_current(tmp_path):
+    client = client_for(tmp_path)
+    assert client.get("/api/settings").json()["halo"] is None
+    revision = lambda: sqlite3.connect(tmp_path / "data" / "app.db").execute("SELECT value FROM app_meta WHERE key = 'revision'").fetchone()[0]
+    before = revision()
+    assert client.put("/api/settings", json={"halo": HALO}).status_code == 200
+    assert client_for(tmp_path).get("/api/settings").json() == {"exclude_spikes": True, "halo": HALO}
+    assert revision() == before  # display only: calculated results stay current
+
+
+@pytest.mark.parametrize("halo", [
+    {"enabled": True, "ranges": [{"min": 2, "max": 2, "color": "#ff0000"}]},
+    {"enabled": True, "ranges": [{"min": 0, "max": 2, "color": "red"}]},
+    {"enabled": True, "ranges": [{"min": 0, "max": 2, "color": '#ff0000"><b'}]},
+    {"enabled": True, "ranges": [{"min": -1, "max": 2, "color": "#ff0000"}]},
+    {"enabled": True, "ranges": [{"min": i, "max": i + 1, "color": "#ff0000"} for i in range(11)]},
+])
+def test_invalid_halo_is_refused(tmp_path, halo):
+    assert client_for(tmp_path).put("/api/settings", json={"halo": halo}).status_code == 422

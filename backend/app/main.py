@@ -1,6 +1,7 @@
 """FastAPI application: JSON API under /api, built frontend everywhere else."""
 
 import hmac
+import threading
 import time
 from datetime import date, datetime
 import sys
@@ -11,13 +12,13 @@ import numpy as np
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
-from pydantic import Base64Bytes, BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import Base64Bytes, BaseModel, Field, TypeAdapter, ValidationError, model_validator
 from shapely import force_2d
 from shapely.geometry import mapping, shape
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db, export, shapefiles, telemetry
-from .calculate import MODES, Track, data_days
+from .calculate import MODES, Track, data_days, month_routes
 from .overlaps import find_overlaps, resolve_overlaps
 from .spatial import AT_SEA, is_buoy, tag_points, tag_stays, visits
 from .config import load_config, user_data_dir
@@ -27,8 +28,32 @@ ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 FRONTEND_DIST = ROOT / "frontend" / "dist"
 
 
+class HaloRange(BaseModel):
+    # The colour ends up in canvas styles, so only a hex colour is accepted.
+    min: float = Field(ge=0, le=1000)
+    max: float = Field(ge=0, le=1000)
+    color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+
+    @model_validator(mode="after")
+    def ordered(self) -> "HaloRange":
+        if self.min >= self.max:
+            raise ValueError("min must be below max")
+        return self
+
+
+class Halo(BaseModel):
+    enabled: bool
+    ranges: list[HaloRange] = Field(max_length=10)
+
+
 class Settings(BaseModel):
     exclude_spikes: bool
+    halo: Halo | None  # None: never set, the frontend uses its defaults
+
+
+class SettingsUpdate(BaseModel):
+    exclude_spikes: bool | None = None  # None: leave as it is
+    halo: Halo | None = None
 
 
 class Unlock(BaseModel):
@@ -86,6 +111,10 @@ def to_location(body: LocationBody) -> shapefiles.Location:
     if problem:
         raise HTTPException(422, f"Shape rejected: {problem}.")
     return shapefiles.Location(*values, geometry)
+
+
+class DatasetIds(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=900)
 
 
 class Disabled(BaseModel):
@@ -165,9 +194,12 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
         return Settings(**db.get_settings(db_path))
 
     @app.put("/api/settings")
-    def update_settings(new: Settings) -> Settings:
-        db.set_exclude_spikes(db_path, new.exclude_spikes)
-        return new
+    def update_settings(new: SettingsUpdate) -> Settings:
+        if new.exclude_spikes is not None:
+            db.set_exclude_spikes(db_path, new.exclude_spikes)
+        if new.halo is not None:
+            db.set_halo(db_path, new.halo.model_dump_json())
+        return Settings(**db.get_settings(db_path))
 
     @app.get("/api/vessel-symbols")
     def vessel_symbols() -> list[Symbol]:
@@ -287,6 +319,10 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
     def datasets() -> list[dict]:
         return db.list_datasets(db_path)
 
+    @app.post("/api/datasets/delete", dependencies=[Depends(require_admin)])
+    def delete_datasets(body: DatasetIds) -> dict:
+        return {"deleted": db.delete_datasets(db_path, list(set(body.ids)))}
+
     @app.get("/api/datasets/{dataset_id}/spatial")
     def spatial(dataset_id: int) -> dict:
         columns = db.track(db_path, dataset_id)
@@ -315,6 +351,28 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
             return None
         return {**results, "warn_pct": config.deviation_warn_pct, "alert_pct": config.deviation_alert_pct}
 
+    def load_tracks() -> list[Track]:
+        return [Track(d["id"], d["vessel"], d["month"], *db.track(db_path, d["id"])) for d in db.list_datasets(db_path)]
+
+    insight_cache: dict[int, list[dict]] = {}  # revision -> rows; only the latest is kept
+    insight_lock = threading.Lock()  # the endpoint runs in a thread pool; compute once, never read a cleared dict
+
+    @app.get("/api/insight/monthly")
+    def insight_monthly() -> list[dict]:
+        """One Month-mode row per vessel-month, whatever the stored results hold. They are left untouched."""
+        with insight_lock:
+            revision = db.revision(db_path)  # read first: a change during the run makes the next call recompute
+            rows = insight_cache.get(revision)
+            if rows is None:
+                locations = active_locations()
+                if find_overlaps(locations):
+                    raise HTTPException(409, "Locations overlap. Fix their shapes in Admin first.")
+                found = month_routes(load_tracks(), locations)[0]
+                rows = [{k: v for k, v in r.items() if k != "legs"} for r in found]
+                insight_cache.clear()
+                insight_cache[revision] = rows
+            return rows
+
     @app.post("/api/calculate")
     def calculate(body: Calculation) -> dict:
         """Calculate every imported dataset; map filters play no part."""
@@ -331,10 +389,7 @@ def create_app(data_dir: Path | None = None, static_dir: Path = FRONTEND_DIST) -
         locations = active_locations()
         if find_overlaps(locations):
             raise HTTPException(409, "Locations overlap. Fix their shapes in Admin first.")
-        tracks = [
-            Track(d["id"], d["vessel"], d["month"], *db.track(db_path, d["id"]))
-            for d in db.list_datasets(db_path)
-        ]
+        tracks = load_tracks()
         routes, warnings = MODES[body.mode](tracks, locations, **window)
         db.save_results(db_path, {
             "mode": body.mode, "calculated_at": int(time.time()), "revision": revision,

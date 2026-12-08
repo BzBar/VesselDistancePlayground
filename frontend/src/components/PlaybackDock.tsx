@@ -37,7 +37,7 @@ function useTicking(clock: Clock) {
   useEffect(() => () => clock.set({ playing: false }), [clock]);
 }
 
-export default function PlaybackDock({ clock, range, onClose }: { clock: Clock; range: DayRange; onClose: () => void }) {
+export default function PlaybackDock({ clock, range, onClose }: { clock: Clock; range: DayRange; onClose?: () => void }) {
   const { day, t, playing, direction, speed, interval } = useClock(clock, (s) => s);
   useTicking(clock);
   const start = dayStart(day);
@@ -91,9 +91,11 @@ export default function PlaybackDock({ clock, range, onClose }: { clock: Clock; 
             ))}
           </select>
         </label>
-        <button aria-label="Close playback" onClick={onClose} className={button}>
-          <X size={16} />
-        </button>
+        {onClose && (
+          <button aria-label="Close playback" onClick={onClose} className={button}>
+            <X size={16} />
+          </button>
+        )}
       </div>
       <div>
         <input type="range" aria-label="Timeline" min={0} max={DAY_SECONDS - 1} step={1} value={offset} onChange={(e) => clock.set({ t: start + Number(e.target.value) })} className="w-full accent-action" />
