@@ -10,6 +10,10 @@ __pycache__/
 .DS_Store
 Feedback_3rd/
 
+# local notes, kept out of the repository
+PROGRESS.md
+tickets/
+
 # local database and settings
 *.db
 *.db-journal

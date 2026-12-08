@@ -1,6 +1,6 @@
 # Vessel Distance Playground
 
-Local-first app for analysing vessel GPS/AIS tracks: import telemetry, manage location polygons, calculate actual and segmental distances, and replay voyages. Work is tracked in `PROGRESS.md` and `tickets/`.
+Local-first app for analysing vessel GPS/AIS tracks: import telemetry, manage location polygons, calculate actual and segmental distances, and replay voyages.
 
 ## Quick start
 Install first:
@@ -29,7 +29,7 @@ python run.py test
 ```
 
 ## Sample data
-`data_mockup/` holds the location shapefile and vessel CSV files: `MV_NauticalStar` (with deliberate bad rows), `MV_SeaSwift` (several Port-Port trips), `MV_CrewRunner` (several LQ-LQ trips) and `MV_GulfTrader` (two months, one trip across the month end). Expected results are in `tickets/00-mockup-expected.md`.
+`data_mockup/` holds the location shapefile and vessel CSV files: `MV_NauticalStar` (with deliberate bad rows), `MV_SeaSwift` (several Port-Port trips), `MV_CrewRunner` (several LQ-LQ trips) and `MV_GulfTrader` (two months, one trip across the month end).
 
 ## Frontend development
 Run `python run.py --no-browser` in one terminal and `npm run dev` inside `frontend/` in another.
