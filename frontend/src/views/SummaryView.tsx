@@ -277,9 +277,10 @@ export default function SummaryView({ results, routes: filtered, filters, colors
                 <DistanceChart
                   title={`Actual vs segmental per route${routes.length > CHART_ROUTES ? `, first ${CHART_ROUTES} of ${routes.length.toLocaleString("en-US")}` : ""}`}
                   items={perRoute}
+                  sortable
                 />
                 </div>
-                <DistanceChart title="Actual vs segmental per vessel" items={rows} />
+                <DistanceChart title="Actual vs segmental per vessel" items={rows} sortable />
               </div>
             </>
           )}

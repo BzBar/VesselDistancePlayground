@@ -55,3 +55,38 @@ export const extremes = (rows: Row[], mode: "max" | "min") =>
     const pick = found.reduce((a, b) => ((mode === "max" ? b.pct! > a.pct! : b.pct! < a.pct!) ? b : a));
     return { value: pick.pct!, vessel: pick.vessel };
   });
+
+export type SortKey = "name" | "actual" | "segmental" | "diff";
+
+/** Sorted copy. Diff = actual - segmental. */
+export function sortBars<T extends { name: string; actual: number; segmental: number }>(items: T[], key: SortKey, dir: "asc" | "desc"): T[] {
+  const value = (i: T) => (key === "diff" ? i.actual - i.segmental : key === "name" ? 0 : i[key]);
+  const sign = dir === "asc" ? 1 : -1;
+  return [...items].sort((a, b) => sign * (key === "name" ? a.name.localeCompare(b.name) : value(a) - value(b)));
+}
+
+/** One entry per vessel: mean of its monthly pct (nulls ignored), and its total actual Nm. Vessels without a pct are left out. */
+export function vesselStats(rows: Row[]) {
+  return [...new Set(rows.map((r) => r.vessel))].sort().flatMap((vessel) => {
+    const own = rows.filter((r) => r.vessel === vessel);
+    const avgPct = average(own.map((r) => r.pct));
+    return avgPct === null ? [] : [{ vessel, avgPct, totalActual: own.reduce((sum, r) => sum + r.dailyActual * r.days, 0) }];
+  });
+}
+
+/** Lowest average Diff % first (good) and highest first (worst). n = null for all. */
+export function topN(rows: Row[], n: number | null) {
+  const stats = vesselStats(rows);
+  const take = (list: typeof stats) => (n === null ? list : list.slice(0, n));
+  return { good: take([...stats].sort((a, b) => a.avgPct - b.avgPct)), worst: take([...stats].sort((a, b) => b.avgPct - a.avgPct)) };
+}
+
+export const scatterPoints = (rows: Row[]) => vesselStats(rows).map((s) => ({ vessel: s.vessel, x: s.totalActual, y: s.avgPct }));
+
+export const MAX_YEARS = 2;
+
+/** Tick or untick a year; a third tick is ignored. */
+export function pickYears(selected: number[], year: number, checked: boolean): number[] {
+  if (!checked) return selected.filter((y) => y !== year);
+  return selected.includes(year) || selected.length >= MAX_YEARS ? selected : [...selected, year].sort((a, b) => a - b);
+}

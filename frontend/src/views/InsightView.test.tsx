@@ -5,6 +5,7 @@ import type { RouteResult } from "../lib/api";
 import InsightView from "./InsightView";
 
 vi.mock("../components/DistanceChart", () => ({ default: ({ title, items }: { title: string; items: { name: string; actual: number }[] }) => <figure aria-label={title}>{items.map((i) => `${i.name}:${i.actual.toFixed(1)}`).join(",")}</figure> }));
+vi.mock("../components/ScatterChart", () => ({ default: ({ points }: { points: { vessel: string; x: number; y: number }[] }) => <figure aria-label="scatter">{points.map((p) => `${p.vessel}:${p.x.toFixed(0)}:${p.y.toFixed(0)}`).join(",")}</figure> }));
 vi.mock("../components/LineChart", () => ({ default: ({ title, series }: { title: string; series: { name: string }[] }) => <figure aria-label={`chart ${title}`}>{series.map((s) => s.name).join("|")}</figure> }));
 
 const at = (time: string) => Date.parse(`${time}:00+07:00`) / 1000;
@@ -40,7 +41,7 @@ describe("InsightView", () => {
     ]);
     render(<InsightView colors={colors} refresh={0} />);
 
-    expect((await screen.findByLabelText("chart Year comparison, absolute")).textContent).toBe("2025|2026|2025 avg|2026 avg");
+    expect((await screen.findByLabelText("chart Year comparison, absolute")).textContent).toBe("2025|2026");
     // Year 2026 is selected: B at 100% is the maximum of April, A at 54.45% the minimum.
     const max = within(screen.getByRole("table", { name: "Maximum by month" }));
     expect(max.getByText("100.00%")).toBeTruthy();
@@ -61,5 +62,40 @@ describe("InsightView", () => {
     expect((await screen.findByLabelText("Avg daily actual vs segmental")).textContent).toBe("A:20.0,B:30.0");
     fireEvent.click(screen.getByRole("checkbox", { name: "B" }));
     expect(screen.getByLabelText("Avg daily actual vs segmental").textContent).toBe("A:20.0");
+  });
+
+  it("months work like the sidebar filter: all ticked, untick excludes, none ticked shows nothing", async () => {
+    serve([row("A", "2026-04", "2026-04-01T05:00", "2026-04-02T20:00", 40, 20), row("A", "2026-05", "2026-05-01T05:00", "2026-05-02T20:00", 80, 20)]);
+    render(<InsightView colors={colors} refresh={0} />);
+    expect((await screen.findByLabelText("Avg daily actual vs segmental")).textContent).toBe("A:30.0");
+    fireEvent.click(screen.getByRole("checkbox", { name: "May" }));
+    expect(screen.getByLabelText("Avg daily actual vs segmental").textContent).toBe("A:20.0");
+    fireEvent.click(screen.getByRole("checkbox", { name: "All months" }));
+    expect(screen.getByLabelText("Avg daily actual vs segmental").textContent).toBe("A:30.0");
+    fireEvent.click(screen.getByRole("checkbox", { name: "All months" }));
+    expect(screen.queryByLabelText("Avg daily actual vs segmental")).toBeNull();
+    expect(screen.getAllByText("No data for this selection.").length).toBeGreaterThan(0);
+  });
+
+  it("compares at most 2 years, the latest 2 by default, and blocks a 3rd", async () => {
+    serve([2024, 2025, 2026].map((y) => row("A", `${y}-04`, `${y}-04-01T05:00`, `${y}-04-02T20:00`, 40, 20)));
+    render(<InsightView colors={colors} refresh={0} />);
+    expect((await screen.findByLabelText("chart Year comparison, absolute")).textContent).toBe("2025|2026");
+    const box = (y: string) => within(screen.getByRole("group", { name: /Compare years/ })).getByRole("checkbox", { name: y }) as HTMLInputElement;
+    expect(box("2024").disabled).toBe(true);
+    fireEvent.click(box("2025"));
+    expect(box("2024").disabled).toBe(false);
+    fireEvent.click(box("2024"));
+    expect(screen.getByLabelText("chart Year comparison, absolute").textContent).toBe("2024|2026");
+  });
+
+  it("lists the top vessels by average Diff % and feeds the scatter", async () => {
+    serve([row("A", "2026-04", "2026-04-01T05:00", "2026-04-02T20:00", 30, 20), row("B", "2026-04", "2026-04-01T05:00", "2026-04-02T20:00", 60, 20)]);
+    render(<InsightView colors={colors} refresh={0} />);
+    const good = within(await screen.findByRole("table", { name: "Good Performance" }));
+    expect(good.getAllByRole("row")[1].textContent).toContain("A");
+    expect(good.getByText("50.00%")).toBeTruthy();
+    expect(within(screen.getByRole("table", { name: "Need to Improve" })).getAllByRole("row")[1].textContent).toContain("B");
+    expect(screen.getByLabelText("scatter").textContent).toBe("A:30:50,B:60:200");
   });
 });

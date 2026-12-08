@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RouteResult } from "./api";
-import { average, avgDaily, extremes, monthly, rowsOf, years } from "./insight";
+import { average, avgDaily, extremes, monthly, pickYears, rowsOf, scatterPoints, sortBars, topN, years } from "./insight";
 
 const at = (time: string) => Date.parse(`${time}:00+07:00`) / 1000;
 const row = (vessel: string, month: string, first: string, last: string, actual: number, segmental: number): RouteResult =>
@@ -56,5 +56,38 @@ describe("insight rows", () => {
     expect(extremes(april, "min")[3]).toMatchObject({ vessel: "TMS CHANA" });
     expect(top[4]).toMatchObject({ vessel: "TMS CHANA" });
     expect(top[0]).toBeNull();
+  });
+});
+
+describe("insight charts helpers", () => {
+  const bars = [{ name: "B", actual: 10, segmental: 9 }, { name: "A", actual: 20, segmental: 5 }, { name: "C", actual: 5, segmental: 4.5 }];
+  it("sorts bars by name, actual, segmental or diff, both ways, without touching the input", () => {
+    expect(sortBars(bars, "name", "asc").map((b) => b.name)).toEqual(["A", "B", "C"]);
+    expect(sortBars(bars, "actual", "desc").map((b) => b.name)).toEqual(["A", "B", "C"]);
+    expect(sortBars(bars, "segmental", "asc").map((b) => b.name)).toEqual(["C", "A", "B"]);
+    expect(sortBars(bars, "diff", "desc").map((b) => b.name)).toEqual(["A", "B", "C"]); // 15, 1, 0.5
+    expect(bars.map((b) => b.name)).toEqual(["B", "A", "C"]);
+  });
+
+  const scope = rows.filter((r) => r.year === 2026); // AESEN 100% / 40 Nm, TMS CHANA mean(54.45, 20) / 1583.434 Nm
+  it("ranks vessels by average Diff %: lowest is good, highest needs improving, N limits, null is All", () => {
+    const { good, worst } = topN(scope, 1);
+    expect(good.map((e) => e.vessel)).toEqual(["TMS CHANA"]);
+    expect(good[0].avgPct).toBeCloseTo((54.45 + 20) / 2, 1);
+    expect(good[0].totalActual).toBeCloseTo(1463.434 + 120, 3);
+    expect(worst.map((e) => e.vessel)).toEqual(["AESEN"]);
+    expect(topN(scope, null).good).toHaveLength(2);
+  });
+
+  it("builds one scatter point per vessel: x total actual Nm, y average Diff %", () => {
+    const pts = scatterPoints(scope);
+    expect(pts.find((p) => p.vessel === "AESEN")).toMatchObject({ x: 40, y: 100 });
+    expect(pts).toHaveLength(2);
+  });
+
+  it("allows at most 2 years", () => {
+    expect(pickYears([2025, 2026], 2024, true)).toEqual([2025, 2026]);
+    expect(pickYears([2025], 2026, true)).toEqual([2025, 2026]);
+    expect(pickYears([2025, 2026], 2025, false)).toEqual([2026]);
   });
 });
