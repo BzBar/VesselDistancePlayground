@@ -589,7 +589,7 @@ describe("app shell", () => {
     fireEvent.change(field, { target: { value: "13" } });
     expect(screen.getByText("1 route(s) under 13 Nm left out.")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Total actual" }).textContent).toContain("0.00");
-    expect(screen.getByRole("group", { name: "Days" }).textContent).toContain("0");
+    expect(screen.queryByRole("group", { name: "Days" })).toBeNull();
     expect(screen.getByText("No routes to show.")).toBeTruthy();
     expect(screen.getByText("Routes CSV").closest("a")!.getAttribute("href")).toBeNull();
 
@@ -707,7 +707,6 @@ describe("app shell", () => {
     expect(card("Average deviation")).toContain("0.67");
     expect(card("Average deviation %")).toContain("20.00%");
     fireEvent.change(screen.getByLabelText("Per day divisor"), { target: { value: "calendar" } });
-    expect(card("Days")).toContain("31");
     expect(card("Average actual")).toContain("0.39");
     expect(screen.getByRole("table", { name: "Vessel averages" }).textContent).toContain("MV A");
     expect(screen.queryByText("Actual vs segmental by date")).toBeNull();
@@ -718,6 +717,14 @@ describe("app shell", () => {
     // Nothing to export: no address to download from.
     expect(screen.getByText("Routes CSV").closest("a")!.getAttribute("href")).toBeNull();
     fireEvent.click(filters.getByRole("checkbox", { name: "MV A" }));
+    // Months work like vessels and routes: all ticked to start, All unticks every month.
+    const months = within(filters.getByRole("group", { name: "Months" }));
+    expect((months.getByRole("checkbox", { name: "Oct" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(months.getByRole("checkbox", { name: "All months" }));
+    expect((months.getByRole("checkbox", { name: "Oct" }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("0");
+    fireEvent.click(months.getByRole("checkbox", { name: "All months" }));
+    expect(screen.getByRole("group", { name: "Routes" }).textContent).toContain("1");
     for (const [label, file] of [["Vessels CSV", "vessels_LQ-LQ.csv"], ["Routes CSV", "routes_LQ-LQ.csv"], ["Legs CSV", "legs_LQ-LQ.csv"]]) {
       const link = screen.getByRole("link", { name: label });
       expect([link.getAttribute("download"), link.getAttribute("href")]).toEqual([file, "blob:csv"]);

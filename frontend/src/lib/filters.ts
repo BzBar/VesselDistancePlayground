@@ -5,10 +5,10 @@ export interface Filters {
   from: string; // YYYY-MM-DD or empty
   to: string;
   unticked: Set<string>; // unique_fk values left out; new routes start ticked
-  months: Set<number>; // 1 to 12, UTC+7; empty means every month
+  offMonths: Set<number>; // 1 to 12, UTC+7, left out; every month starts ticked
 }
 
-export const NO_FILTERS: Filters = { hidden: new Set(), from: "", to: "", unticked: new Set(), months: new Set() };
+export const NO_FILTERS: Filters = { hidden: new Set(), from: "", to: "", unticked: new Set(), offMonths: new Set() };
 
 const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" });
 
@@ -17,9 +17,9 @@ type Span = { vessel: string; start_ts: number; end_ts: number };
 /** Whether the vessel is selected and the whole span touches the date range. */
 const monthOf = (ts: number) => Number(LOCAL_DATE.format(ts * 1000).slice(5, 7));
 
-const matches = (item: Span, { hidden, from, to, months }: Filters) =>
+const matches = (item: Span, { hidden, from, to, offMonths }: Filters) =>
   !hidden.has(item.vessel) &&
-  (!months.size || months.has(monthOf(item.start_ts)) || months.has(monthOf(item.end_ts))) &&
+  (!offMonths.has(monthOf(item.start_ts)) || !offMonths.has(monthOf(item.end_ts))) &&
   (!from || LOCAL_DATE.format(item.end_ts * 1000) >= from) &&
   (!to || LOCAL_DATE.format(item.start_ts * 1000) <= to);
 

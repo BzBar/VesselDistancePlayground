@@ -24,9 +24,9 @@ const HINTS = {
   segmental: "Segmental (Nm) = geodesic sum between the centroids of consecutively visited locations. Total = sum over the routes.",
   deviation: "Deviation (Nm) = Actual - Segmental. Total = Total actual - Total segmental.",
   routePct: "Deviation % = Diff / Segmental x 100 per route. This is the mean of the routes' percentages; routes with Segmental 0 are left out.",
-  days: "Days of the chosen divisor, summed over vessels. Days with a route = TODATE - FROMDATE + 1, the UTC+7 dates of the route's first and last position.",
-  avgActual: "Total actual / Days (Nm/day).",
-  avgSegmental: "Total segmental / Days (Nm/day).",
+  days: "Days of the chosen divisor for this vessel. Days with a route = TODATE - FROMDATE + 1, the UTC+7 dates of the route's first and last position.",
+  avgActual: "Total actual / Days (Nm/day). Across all vessels, Days is the sum of each vessel's Days.",
+  avgSegmental: "Total segmental / Days (Nm/day). Across all vessels, Days is the sum of each vessel's Days.",
   avgDeviation: "Avg actual - Avg segmental (Nm/day).",
   avgPct: "Deviation % = Diff / Segmental x 100. With Days with a route: the mean of the routes' percentages. With other divisors: the mean of each counted day's percentage; a day without a route is 0%.",
   vessel: "VesselName of the imported telemetry.",
@@ -230,8 +230,7 @@ export default function SummaryView({ results, routes: filtered, filters, colors
             </div>
             {dropped > 0 && <p className="text-xs text-amber-700">{dropped.toLocaleString("en-US")} route(s) under {minRouteNm} Nm left out.</p>}
             {divisor === "data" && !results.data_days && <p className="text-xs text-amber-700">These results have no data dates. Calculate again to use this divisor.</p>}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-              <Card label="Days" value={all.days === null ? "N/A" : all.days.toLocaleString("en-US")} hint={HINTS.days} />
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Card label="Average actual" value={number(all.avgActual, 2)} unit="Nm/day" hint={HINTS.avgActual} />
               <Card label="Average segmental" value={number(all.avgSegmental, 2)} unit="Nm/day" hint={HINTS.avgSegmental} />
               <Card label="Average deviation" value={number(all.avgDeviation, 2)} unit="Nm/day" hint={HINTS.avgDeviation} />

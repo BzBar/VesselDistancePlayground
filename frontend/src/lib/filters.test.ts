@@ -24,10 +24,13 @@ describe("filters", () => {
     expect(show({ to: "2026-10-01" })).toEqual([1, 2]);
     expect(show({ from: "2026-10-02", to: "2026-10-02" })).toEqual([1, 2]);
   });
-  it("keeps spans touching a ticked month, together with the date range; no month ticked means all", () => {
-    expect(show({ months: new Set([10]) })).toEqual([1, 2]);
-    expect(show({ months: new Set([9, 11]) })).toEqual([]);
-    expect(show({ months: new Set([10]), to: "2026-09-30" })).toEqual([]);
+  it("keeps spans touching a ticked month, together with the date range; no month ticked shows nothing", () => {
+    const off = (...months: number[]) => new Set(months);
+    const all = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    expect(show({ offMonths: off(9, 11) })).toEqual([1, 2]);
+    expect(show({ offMonths: off(10) })).toEqual([]);
+    expect(show({ offMonths: off(...all) })).toEqual([]);
+    expect(show({ offMonths: off(9), to: "2026-09-30" })).toEqual([]);
   });
   it("hides routes outside the range, using UTC+7 dates", () => {
     expect(show({ from: "2026-10-04" })).toEqual([]);

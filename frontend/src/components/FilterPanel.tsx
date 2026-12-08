@@ -88,18 +88,27 @@ export default function FilterPanel({ colors, filters, onChange, routes, fill, n
       )}
       {!noDates && (
         <div role="group" aria-label="Months" className="space-y-1">
-          <p className="font-medium">Months <span className="font-normal text-slate-500">(none ticked = all)</span></p>
+          <p className="font-medium">Months</p>
+          <label className="flex items-center gap-2 font-medium">
+            <input
+              type="checkbox"
+              aria-label="All months"
+              checked={filters.offMonths.size === 0}
+              onChange={(e) => onChange({ ...filters, offMonths: e.target.checked ? new Set() : new Set(MONTHS.map((_, i) => i + 1)) })}
+            />
+            All
+          </label>
           <div className="grid grid-cols-4 gap-1">
             {MONTHS.map((name, i) => (
               <label key={name} className="flex items-center gap-1">
                 <input
                   type="checkbox"
-                  checked={filters.months.has(i + 1)}
+                  checked={!filters.offMonths.has(i + 1)}
                   onChange={(e) => {
-                    const months = new Set(filters.months);
-                    if (e.target.checked) months.add(i + 1);
-                    else months.delete(i + 1);
-                    onChange({ ...filters, months });
+                    const offMonths = new Set(filters.offMonths);
+                    if (e.target.checked) offMonths.delete(i + 1);
+                    else offMonths.add(i + 1);
+                    onChange({ ...filters, offMonths });
                   }}
                 />
                 {name}
@@ -136,7 +145,7 @@ export default function FilterPanel({ colors, filters, onChange, routes, fill, n
           )}
         </div>
       )}
-      {(filters.hidden.size > 0 || filters.unticked.size > 0 || filters.months.size > 0 || filters.from || filters.to) && (
+      {(filters.hidden.size > 0 || filters.unticked.size > 0 || filters.offMonths.size > 0 || filters.from || filters.to) && (
         <button onClick={() => onChange(NO_FILTERS)} className="self-start font-medium text-action">
           Clear filters
         </button>
